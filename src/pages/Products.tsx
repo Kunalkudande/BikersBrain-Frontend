@@ -57,6 +57,7 @@ export default function Products() {
   const search = searchParams.get("search") || "";
   const sort = searchParams.get("sort") || "createdAt:desc";
   const inStock = searchParams.get("inStock") || "";
+  const sale = searchParams.get("sale") === "true";
 
   useEffect(() => {
     if (initialData?.products) {
@@ -81,6 +82,7 @@ export default function Products() {
         if (brand) params.brand = brand;
         if (search) params.search = search;
         if (inStock) params.inStock = "true";
+        if (sale) params.sale = "true";
 
         const res = await productsApi.list(params);
         if (active && res.success) {
@@ -97,7 +99,7 @@ export default function Products() {
     };
     fetchProducts();
     return () => { active = false; };
-  }, [page, category, brand, search, sort, inStock]);
+  }, [page, category, brand, search, sort, inStock, sale]);
 
   useEffect(() => {
     productsApi.getBrands().then((res) => {
@@ -126,7 +128,7 @@ export default function Products() {
     setSearchParams({});
   };
 
-  const hasFilters = category || brand || search || inStock;
+  const hasFilters = category || brand || search || inStock || sale;
 
   // SEO: build per-page title and description
   const categoryLabel = category ? categories.find(c => c.value === category)?.label || category.replace(/_/g, " ") : "";
@@ -135,7 +137,7 @@ export default function Products() {
     ? `Buy ${categoryLabel} Online India — Two-Wheeler ${categoryLabel}`
     : search
     ? `Search Results for "${search}" — Bike Parts & Accessories`
-    : "All Two-Wheeler Spare Parts, Helmets & Accessories";
+    : sale ? "Offers on Two-Wheeler Parts, Helmets & Accessories" : "All Two-Wheeler Spare Parts, Helmets & Accessories";
   const seoDescription = category
     ? `Shop genuine ${categoryLabel.toLowerCase()} for motorcycles & scooters at BikersBrain. 100% authentic, fast delivery across India. Free shipping over ₹2,999.`
     : search
@@ -174,7 +176,7 @@ export default function Products() {
             <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
               <div>
                 <h1 className="font-oswald text-3xl md:text-4xl font-bold uppercase">
-                  {category ? categories.find(c => c.value === category)?.label || "Products" : search ? `Results for "${search}"` : "All Products"}
+                  {category ? categories.find(c => c.value === category)?.label || "Products" : search ? `Results for "${search}"` : sale ? "Current Offers" : "All Products"}
                 </h1>
                 {category && <p className="text-muted-foreground mt-3 max-w-2xl text-sm">{categoryDescription || `Browse ${categoryLabel.toLowerCase()} and check each product’s size, specifications and bike compatibility before ordering.`} <Link to="/contact" className="text-primary underline">Need help finding the right fit?</Link></p>}
                 <p className="text-muted-foreground mt-1">

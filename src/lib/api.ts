@@ -99,14 +99,15 @@ async function request<T>(
 // File upload helper (no Content-Type header — browser sets boundary)
 async function uploadFiles<T>(
   endpoint: string,
-  formData: FormData
+  formData: FormData,
+  method: 'POST' | 'PUT' = 'POST',
 ): Promise<ApiResponse<T>> {
   const token = await getAccessToken();
   const headers: Record<string, string> = {};
   if (token) headers['Authorization'] = `Bearer ${token}`;
 
   const res = await fetch(`${API_BASE}${endpoint}`, {
-    method: 'POST',
+    method,
     headers,
     body: formData,
     credentials: 'include',
@@ -332,8 +333,44 @@ export const settingsApi = {
   getPublic: () => request('/admin/settings/public'),
 };
 
+export interface PublicCoupon {
+  code: string;
+  discountType: 'PERCENTAGE' | 'FIXED';
+  discountValue: number;
+  minPurchase: number;
+}
+
+export const couponsApi = {
+  getPublic: () => request<PublicCoupon[]>('/admin/coupons/public'),
+};
+
+export interface HomepageBanner {
+  id: string;
+  desktopImageUrl: string;
+  mobileImageUrl: string | null;
+  altText: string;
+  headline: string | null;
+  description: string | null;
+  buttonText: string | null;
+  targetUrl: string;
+  sortOrder?: number;
+  isActive?: boolean;
+  startsAt?: string | null;
+  endsAt?: string | null;
+}
+
+export const bannersApi = {
+  getPublic: () => request<HomepageBanner[]>('/banners'),
+};
+
 /* ─── Admin ─── */
 export const adminApi = {
+  getBanners: () => request<HomepageBanner[]>('/banners/admin'),
+  createBanner: (formData: FormData) => uploadFiles<HomepageBanner>('/banners/admin', formData),
+  updateBanner: (id: string, formData: FormData) => uploadFiles<HomepageBanner>(`/banners/admin/${id}`, formData, 'PUT'),
+  deleteBanner: (id: string) => request(`/banners/admin/${id}`, { method: 'DELETE' }),
+  reorderBanners: (ids: string[]) => request('/banners/admin/reorder', { method: 'PUT', body: JSON.stringify({ ids }) }),
+
   // Dashboard
   getDashboard: () => request('/admin/dashboard'),
 
@@ -438,6 +475,8 @@ export const adminApi = {
   },
   createCoupon: (body: Record<string, unknown>) =>
     request('/admin/coupons', { method: 'POST', body: JSON.stringify(body) }),
+  updateCoupon: (id: string, body: Record<string, unknown>) =>
+    request(`/admin/coupons/${id}`, { method: 'PUT', body: JSON.stringify(body) }),
   toggleCoupon: (id: string) =>
     request(`/admin/coupons/${id}/toggle`, { method: 'PUT' }),
   deleteCoupon: (id: string) =>

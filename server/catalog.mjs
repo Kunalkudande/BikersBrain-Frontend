@@ -42,14 +42,19 @@ export async function loadCatalog(url, apiOrigin, fetcher = fetch) {
       if (Number(params.get("page")) > 1 && !data.posts.length) data.status = 404;
     } else {
       const params = new URLSearchParams({ page: "1", limit: pathname === "/" ? "100" : "12", sortBy: "createdAt", sortOrder: "desc" });
-      for (const key of ["page", "category", "brand", "search", "inStock"]) {
+      for (const key of ["page", "category", "brand", "search", "inStock", "sale"]) {
         if (pathname !== "/" && current.searchParams.has(key)) params.set(key, key === "page" ? validPage(current.searchParams.get(key)) : current.searchParams.get(key));
       }
       const [sortBy, sortOrder] = (current.searchParams.get("sort") || "createdAt:desc").split(":");
       if (pathname !== "/") { params.set("sortBy", sortBy); params.set("sortOrder", sortOrder || "desc"); }
-      const [products, categories] = await Promise.all([get(`/products?${params}`), get("/products/categories")]);
+      const [products, categories, banners] = await Promise.all([
+        get(`/products?${params}`),
+        get("/products/categories"),
+        pathname === "/" ? get("/banners").catch(() => ({ data: [] })) : Promise.resolve(null),
+      ]);
       data.products = products.data;
       data.categories = categories.data;
+      if (banners) data.banners = banners.data;
       if (pathname === "/products" && Number(params.get("page")) > 1 && !data.products.items.length) data.status = 404;
     }
     return data;

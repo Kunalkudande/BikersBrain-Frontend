@@ -8,6 +8,7 @@ export interface StorefrontData {
   product?: any;
   products?: { items: any[]; total: number; totalPages: number };
   categories?: any[];
+  banners?: import('./api').HomepageBanner[];
   posts?: any[];
   post?: any;
   blogPagination?: { totalPages: number };

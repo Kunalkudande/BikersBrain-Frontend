@@ -2,7 +2,6 @@ import Header from "@/components/Header";
 import HeroSection from "@/components/HeroSection";
 import PromoBar from "@/components/PromoBar";
 import FeaturedGear from "@/components/FeaturedGear";
-import DealsBanner from "@/components/DealsBanner";
 import Newsletter from "@/components/Newsletter";
 import Footer from "@/components/Footer";
 import CategoryDirectory from "@/components/CategoryDirectory";
@@ -33,7 +32,6 @@ const Index = () => {
         <PromoBar />
         <FeaturedGear />
         <CategoryDirectory />
-        <DealsBanner />
         <Newsletter />
       </main>
       <Footer />

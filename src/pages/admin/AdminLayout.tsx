@@ -18,6 +18,7 @@ import {
   FileText,
   Eye,
   Settings,
+  Images,
 } from "lucide-react";
 
 const NAV = [
@@ -28,6 +29,7 @@ const NAV = [
   { label: "Customers",  href: "/admin/customers",  icon: Users },
   { label: "Coupons",    href: "/admin/coupons",    icon: Ticket },
   { label: "Blog",       href: "/admin/blog",        icon: FileText },
+  { label: "Banners",    href: "/admin/banners",     icon: Images },
   { label: "Visitors",   href: "/admin/visitors",   icon: Eye },
   { label: "Settings",   href: "/admin/settings",   icon: Settings },
 ];

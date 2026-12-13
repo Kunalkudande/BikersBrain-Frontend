@@ -57,6 +57,36 @@ test("home renders catalog links, product content and all real category links", 
   assert.equal(doc.querySelector('meta[property="og:image:height"]').content, "630");
 });
 
+test("published homepage banners render as linked, crawlable artwork", () => {
+  const banner = {
+    id: "banner-1", desktopImageUrl: "https://example.com/offer-wide.webp",
+    mobileImageUrl: "https://example.com/offer-mobile.webp", altText: "Helmet offers",
+    headline: "Helmet offers", description: "Explore current deals",
+    buttonText: "Shop offers", targetUrl: "/products?sale=true",
+  };
+  const result = render({ url: "/", status: 200, categories, banners: [banner], products: { items: [product], total: 1, totalPages: 1 } });
+  const doc = new JSDOM(result.html).window.document;
+  const link = doc.querySelector('section[aria-label="Featured offers"] a[href="/products?sale=true"]');
+  assert.ok(link);
+  assert.equal(link.querySelector("img").getAttribute("src"), banner.desktopImageUrl);
+  assert.equal(link.querySelector("source").getAttribute("srcset"), banner.mobileImageUrl);
+  assert.match(link.textContent, /Helmet offers/);
+});
+
+test("storefront loader includes homepage banners and forwards sale filters", async () => {
+  const requested = [];
+  const fetcher = async url => {
+    requested.push(url);
+    if (url.endsWith("/banners")) return response([]);
+    if (url.endsWith("/products/categories")) return response(categories);
+    return response({ items: [product], total: 1, totalPages: 1 });
+  };
+  const home = await loadCatalog("/", "https://catalog.example", fetcher);
+  assert.deepEqual(home.banners, []);
+  await loadCatalog("/products?sale=true", "https://catalog.example", fetcher);
+  assert.ok(requested.some(url => url.includes("/products?") && url.includes("sale=true")));
+});
+
 test("unknown URLs and missing products return 404 data rather than indexable empty content", async () => {
   assert.equal((await loadCatalog("/does-not-exist", "", fixtureFetch)).status, 404);
   const data = await loadCatalog("/products/missing", "https://catalog.example", async () => response(null, 404));

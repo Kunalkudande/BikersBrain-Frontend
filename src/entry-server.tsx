@@ -22,11 +22,13 @@ import ShippingPolicy from "@/pages/ShippingPolicy";
 import PrivacyPolicy from "@/pages/PrivacyPolicy";
 import Terms from "@/pages/Terms";
 import NotFound from "@/pages/NotFound";
+import WhatsAppButton from "@/components/WhatsAppButton";
 
 export function render(data: StorefrontData) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
   if (data.categories) queryClient.setQueryData(["categories-public"], { success: true, data: data.categories });
   if (data.products && data.url.split("?")[0] === "/") queryClient.setQueryData(["products", "featured-gear"], { success: true, data: data.products });
+  if (data.banners && data.url.split("?")[0] === "/") queryClient.setQueryData(["homepage-banners"], { success: true, data: data.banners });
   const helmetContext: any = {};
   const html = renderToString(
     <HelmetProvider context={helmetContext}>
@@ -50,6 +52,7 @@ export function render(data: StorefrontData) {
                   {["/login", "/register", "/forgot-password", "/reset-password", "/cart", "/checkout", "/account", "/wishlist", "/order-success", "/track-order", "/admin/*"].map(path => <Route key={path} path={path} element={<SEO title="BikersBrain" noSuffix noIndex />} />)}
                   <Route path="*" element={<NotFound />} />
                 </Routes>
+                <WhatsAppButton />
               </MotionConfig>
             </StaticRouter>
           </WishlistProvider></CartProvider></AuthProvider>

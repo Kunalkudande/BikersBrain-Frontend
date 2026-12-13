@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
-import { Tag, Plus, Trash2, ToggleLeft, ToggleRight, Calendar, Percent, Loader2, X, ChevronLeft, ChevronRight } from "lucide-react";
+import { useQueryClient } from "@tanstack/react-query";
+import { Tag, Plus, Pencil, Trash2, ToggleLeft, ToggleRight, Calendar, Percent, Loader2, X, ChevronLeft, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -38,13 +39,21 @@ const emptyForm = {
 const inputCls =
   "bg-white/5 border-white/10 text-white placeholder:text-white/30 focus:border-orange-500 focus:ring-orange-500/20";
 
+const localDateTime = (value: string) => {
+  const date = new Date(value);
+  const local = new Date(date.getTime() - date.getTimezoneOffset() * 60_000);
+  return local.toISOString().slice(0, 16);
+};
+
 export default function AdminCoupons() {
   const { toast } = useToast();
+  const queryClient = useQueryClient();
   const [coupons, setCoupons] = useState<Coupon[]>([]);
   const [pagination, setPagination] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [page, setPage] = useState(1);
   const [showForm, setShowForm] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [form, setForm] = useState(emptyForm);
   const pageSize = 20;
@@ -65,15 +74,38 @@ export default function AdminCoupons() {
 
   useEffect(() => { fetchCoupons(page); }, [page]);
 
-  const handleCreate = async (e: React.FormEvent) => {
+  const closeForm = () => { setShowForm(false); setEditingId(null); setForm(emptyForm); };
+
+  const startEdit = (coupon: Coupon) => {
+    setEditingId(coupon.id);
+    setForm({
+      code: coupon.code,
+      description: coupon.description,
+      discountType: coupon.discountType,
+      discountValue: String(coupon.discountValue),
+      minPurchase: String(coupon.minPurchase),
+      maxDiscount: coupon.maxDiscount == null ? "" : String(coupon.maxDiscount),
+      usageLimit: String(coupon.usageLimit),
+      validFrom: localDateTime(coupon.validFrom),
+      validUntil: localDateTime(coupon.validUntil),
+    });
+    setShowForm(true);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!form.code || !form.description || !form.discountValue || !form.minPurchase || !form.usageLimit || !form.validFrom || !form.validUntil) {
       toast({ title: "Please fill all required fields", variant: "destructive" });
       return;
     }
+    if (new Date(form.validUntil) <= new Date(form.validFrom)) {
+      toast({ title: "Valid until must be after valid from", variant: "destructive" });
+      return;
+    }
     setCreating(true);
     try {
-      await adminApi.createCoupon({
+      const body = {
         code: form.code.toUpperCase(),
         description: form.description,
         discountType: form.discountType,
@@ -81,15 +113,17 @@ export default function AdminCoupons() {
         minPurchase: Number(form.minPurchase),
         maxDiscount: form.maxDiscount ? Number(form.maxDiscount) : null,
         usageLimit: Number(form.usageLimit),
-        validFrom: form.validFrom,
-        validUntil: form.validUntil,
-      });
-      toast({ title: "Coupon created!" });
-      setForm(emptyForm);
-      setShowForm(false);
+        validFrom: new Date(form.validFrom).toISOString(),
+        validUntil: new Date(form.validUntil).toISOString(),
+      };
+      if (editingId) await adminApi.updateCoupon(editingId, body);
+      else await adminApi.createCoupon(body);
+      await queryClient.invalidateQueries({ queryKey: ["public-coupons"] });
+      toast({ title: editingId ? "Coupon updated" : "Coupon created" });
+      closeForm();
       fetchCoupons(page);
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : "Failed to create coupon";
+      const msg = err instanceof Error ? err.message : "Failed to save coupon";
       toast({ title: msg, variant: "destructive" });
     } finally {
       setCreating(false);
@@ -99,6 +133,7 @@ export default function AdminCoupons() {
   const handleToggle = async (id: string) => {
     try {
       await adminApi.toggleCoupon(id);
+      await queryClient.invalidateQueries({ queryKey: ["public-coupons"] });
       fetchCoupons(page);
     } catch {
       toast({ title: "Failed to toggle coupon", variant: "destructive" });
@@ -109,6 +144,7 @@ export default function AdminCoupons() {
     if (!window.confirm("Delete this coupon?")) return;
     try {
       await adminApi.deleteCoupon(id);
+      await queryClient.invalidateQueries({ queryKey: ["public-coupons"] });
       toast({ title: "Coupon deleted" });
       fetchCoupons(page);
     } catch {
@@ -135,7 +171,7 @@ export default function AdminCoupons() {
           </p>
         </div>
         <Button
-          onClick={() => setShowForm(!showForm)}
+          onClick={() => { if (showForm) closeForm(); else { setForm(emptyForm); setEditingId(null); setShowForm(true); } }}
           className="bg-orange-500 hover:bg-orange-600 text-white gap-2"
         >
           {showForm ? <X size={16} /> : <Plus size={16} />}
@@ -147,9 +183,9 @@ export default function AdminCoupons() {
       {showForm && (
         <div className="bg-white/[0.03] border border-white/10 rounded-2xl p-6">
           <h2 className="text-lg font-semibold text-white mb-5 flex items-center gap-2">
-            <Tag size={18} className="text-orange-500" /> Create Coupon
+            <Tag size={18} className="text-orange-500" /> {editingId ? "Edit Coupon" : "Create Coupon"}
           </h2>
-          <form onSubmit={handleCreate} className="space-y-5">
+          <form onSubmit={handleSubmit} className="space-y-5">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
               <div className="space-y-1.5">
                 <Label className="text-white/60 text-xs uppercase tracking-wider">Code *</Label>
@@ -257,8 +293,8 @@ export default function AdminCoupons() {
 
             <div className="flex justify-end">
               <Button type="submit" disabled={creating} className="bg-orange-500 hover:bg-orange-600 text-white gap-2">
-                {creating ? <Loader2 size={16} className="animate-spin" /> : <Plus size={16} />}
-                Create Coupon
+                {creating ? <Loader2 size={16} className="animate-spin" /> : editingId ? <Pencil size={16} /> : <Plus size={16} />}
+                {editingId ? "Save Changes" : "Create Coupon"}
               </Button>
             </div>
           </form>
@@ -293,6 +329,7 @@ export default function AdminCoupons() {
               <tbody className="divide-y divide-white/5">
                 {coupons.map((coupon) => {
                   const isExpired = new Date(coupon.validUntil) < new Date();
+                  const isUpcoming = new Date(coupon.validFrom) > new Date();
                   const isUsedUp = coupon.usedCount >= coupon.usageLimit;
                   return (
                     <tr key={coupon.id} className="hover:bg-white/[0.02] transition">
@@ -341,6 +378,8 @@ export default function AdminCoupons() {
                       <td className="px-4 py-4">
                         {isExpired ? (
                           <Badge className="bg-red-500/10 text-red-400 border-0">Expired</Badge>
+                        ) : isUpcoming ? (
+                          <Badge className="bg-blue-500/10 text-blue-400 border-0">Upcoming</Badge>
                         ) : isUsedUp ? (
                           <Badge className="bg-yellow-500/10 text-yellow-400 border-0">Used Up</Badge>
                         ) : coupon.isActive ? (
@@ -351,6 +390,14 @@ export default function AdminCoupons() {
                       </td>
                       <td className="px-4 py-4">
                         <div className="flex items-center gap-1">
+                          <button
+                            onClick={() => startEdit(coupon)}
+                            className="p-2 rounded-lg hover:bg-white/5 text-white/40 hover:text-orange-400 transition"
+                            title="Edit coupon"
+                            aria-label={`Edit coupon ${coupon.code}`}
+                          >
+                            <Pencil size={16} />
+                          </button>
                           <button
                             onClick={() => handleToggle(coupon.id)}
                             className="p-2 rounded-lg hover:bg-white/5 text-white/40 hover:text-white transition"

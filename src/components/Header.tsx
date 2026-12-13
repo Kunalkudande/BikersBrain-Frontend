@@ -2,6 +2,7 @@ import { useState, useRef, useEffect } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import logo from "@/assets/bikersbrain_logo_only_brain.png";
 import { Search, ShoppingCart, User, Menu, X, ChevronDown, ChevronRight, Heart, LogOut, LayoutDashboard, Phone, MapPin } from "lucide-react";
+import HeaderOffers from "@/components/HeaderOffers";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { motion, AnimatePresence } from "framer-motion";
@@ -193,33 +194,23 @@ const Header = () => {
 
   return (
     <header className="sticky top-0 z-50">
-      {/* Top bar */}
-      <div className="bg-primary">
-        <div className="container mx-auto px-4 py-1.5 flex items-center justify-between text-primary-foreground text-xs font-barlow-condensed tracking-wide">
-          {/* Contact info */}
-          <div className="flex items-center gap-3 sm:gap-5">
-            <a
-              href="tel:+919762163742"
-              className="flex items-center gap-1 hover:opacity-80 transition whitespace-nowrap"
-            >
-              <Phone size={11} />
-              <span>+91 97621 63742</span>
+      <div className="bg-primary text-primary-foreground">
+        <div className="container mx-auto grid grid-cols-2 items-center gap-x-4 px-4 py-1 text-xs lg:grid-cols-[auto_minmax(0,1fr)_auto]">
+          <div className="order-1 flex items-center gap-3 font-barlow-condensed tracking-wide sm:gap-5">
+            <a href="tel:+919762163742" className="flex items-center gap-1 whitespace-nowrap hover:opacity-80">
+              <Phone size={11} /><span>+91 97621 63742</span>
             </a>
-            <a
-              href="https://maps.app.goo.gl/BBhXSCq7Gr4uBQuFA"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="hidden sm:flex items-center gap-1 hover:opacity-80 transition whitespace-nowrap"
-            >
-              <MapPin size={11} />
-              <span>Find Our Store</span>
+            <a href="https://maps.app.goo.gl/BBhXSCq7Gr4uBQuFA" target="_blank" rel="noopener noreferrer" className="hidden items-center gap-1 whitespace-nowrap hover:opacity-80 sm:flex">
+              <MapPin size={11} /><span>Find Our Store</span>
             </a>
           </div>
-          {/* Right links */}
-          <div className="flex items-center gap-3 sm:gap-4">
-            <span className="hidden lg:inline opacity-70">FREE SHIPPING OVER ₹2,999</span>
-            <Link to="/track-order" className="hover:underline whitespace-nowrap">Track Order</Link>
-            <Link to="/contact" className="hidden md:inline hover:underline">Help Center</Link>
+          <div className="order-3 col-span-2 min-w-0 lg:order-2 lg:col-span-1">
+            <HeaderOffers />
+          </div>
+          <div className="order-2 flex items-center justify-end gap-3 whitespace-nowrap font-barlow-condensed tracking-wide sm:gap-4 lg:order-3">
+            <span className="hidden opacity-70 lg:inline">FREE SHIPPING OVER ₹2,999</span>
+            <Link to="/track-order" className="hover:underline">Track Order</Link>
+            <Link to="/contact" className="hidden hover:underline md:inline">Help Center</Link>
           </div>
         </div>
       </div>

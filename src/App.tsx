@@ -11,6 +11,7 @@ import { WishlistProvider } from "@/hooks/useWishlist";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { visitorApi } from "@/lib/api";
 import { getAnalyticsSessionId, setAnalyticsExcluded } from "@/lib/visitorSession";
+import WhatsAppButton from "@/components/WhatsAppButton";
 
 // Eager-load the homepage for fastest first paint
 import Index from "./pages/Index";
@@ -28,6 +29,7 @@ const AdminCoupons = lazy(() => import("./pages/admin/AdminCoupons"));
 const AdminBlog = lazy(() => import("./pages/admin/AdminBlog"));
 const AdminVisitors = lazy(() => import("./pages/admin/AdminVisitors"));
 const AdminSettings = lazy(() => import("./pages/admin/AdminSettings"));
+const AdminBanners = lazy(() => import("./pages/admin/AdminBanners"));
 
 // Lazy-load all other pages for optimal bundle splitting
 const Products = lazy(() => import("./pages/Products"));
@@ -70,6 +72,7 @@ if (typeof window !== "undefined" && window.__STOREFRONT_DATA__) {
   const data = window.__STOREFRONT_DATA__;
   if (data.categories) queryClient.setQueryData(["categories-public"], { success: true, data: data.categories });
   if (data.products && data.url.split("?")[0] === "/") queryClient.setQueryData(["products", "featured-gear"], { success: true, data: data.products });
+  if (data.banners && data.url.split("?")[0] === "/") queryClient.setQueryData(["homepage-banners"], { success: true, data: data.banners });
 }
 
 function PageLoader() {
@@ -155,10 +158,12 @@ const App = () => (
                       <Route path="blog" element={<AdminBlog />} />
                       <Route path="visitors" element={<AdminVisitors />} />
                       <Route path="settings" element={<AdminSettings />} />
+                      <Route path="banners" element={<AdminBanners />} />
                     </Route>
                     <Route path="*" element={<NotFound />} />
                   </Routes>
                 </Suspense>
+                <WhatsAppButton />
               </ErrorBoundary>
             </BrowserRouter>
             </TooltipProvider>
