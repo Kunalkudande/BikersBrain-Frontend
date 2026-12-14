@@ -406,6 +406,7 @@ export default function Products() {
                                   price: Number(product.price),
                                   discountPrice: product.discountPrice ? Number(product.discountPrice) : undefined,
                                   rating: Number(product.rating ?? 0),
+                                  totalReviews: Number(product.totalReviews ?? 0),
                                   stock: product.stock,
                                   images: product.images,
                                 });
@@ -421,12 +422,12 @@ export default function Products() {
                             <h3 className="font-semibold text-sm leading-tight mb-2 line-clamp-2 group-hover:text-primary transition-colors">
                               {product.name}
                             </h3>
-                            <div className="flex items-center gap-1 mb-2">
+                            {Number(product.totalReviews ?? 0) > 0 && <div className="flex items-center gap-1 mb-2">
                               <Star className="h-3 w-3 fill-warning text-warning" />
                               <span className="text-xs text-muted-foreground">
                                 {Number(product.rating).toFixed(1)} ({product.totalReviews})
                               </span>
-                            </div>
+                            </div>}
                             <div className="flex items-center justify-between">
                               <div className="flex items-center gap-2">
                                 <span className="font-oswald font-bold text-lg">

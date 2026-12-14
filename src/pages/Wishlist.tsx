@@ -121,11 +121,11 @@ export default function Wishlist() {
                     <Link to={`/products/${p.slug}`}>
                       <h3 className="font-semibold text-sm line-clamp-1 group-hover:text-primary transition-colors">{p.name}</h3>
                     </Link>
-                    <div className="flex items-center gap-1 my-1">
+                    {Number(p.totalReviews ?? (Number(p.rating ?? 0) > 0 ? 1 : 0)) > 0 && <div className="flex items-center gap-1 my-1">
                       {Array.from({ length: 5 }).map((_, idx) => (
                         <Star key={idx} className={`h-3 w-3 ${idx < Math.round(Number(p.rating)) ? "fill-warning text-warning" : "text-muted"}`} />
                       ))}
-                    </div>
+                    </div>}
                     <div className="flex items-baseline gap-2 mb-3">
                       <span className="font-oswald font-bold">₹{(p.discountPrice || p.price).toLocaleString()}</span>
                       {p.discountPrice && <span className="text-xs text-muted-foreground line-through">₹{p.price.toLocaleString()}</span>}

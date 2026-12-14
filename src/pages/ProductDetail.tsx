@@ -399,7 +399,7 @@ export default function ProductDetail() {
               <h1 className="font-oswald text-2xl md:text-3xl font-bold mb-3">{product.name}</h1>
 
               {/* Rating */}
-              <div className="flex items-center gap-2 mb-4">
+              {Number(product.totalReviews ?? 0) > 0 && <div className="flex items-center gap-2 mb-4">
                 <div className="flex">
                   {Array.from({ length: 5 }).map((_, i) => (
                     <Star key={i} className={`h-4 w-4 ${i < Math.round(Number(product.rating)) ? "fill-warning text-warning" : "text-muted"}`} />
@@ -408,7 +408,7 @@ export default function ProductDetail() {
                 <span className="text-sm text-muted-foreground">
                   {Number(product.rating).toFixed(1)} ({product.totalReviews} review{product.totalReviews !== 1 ? "s" : ""})
                 </span>
-              </div>
+              </div>}
 
               {/* Price */}
               <div className="flex items-baseline gap-3 mb-6">
@@ -524,6 +524,7 @@ export default function ProductDetail() {
                       price: Number(product.price),
                       discountPrice: product.discountPrice ? Number(product.discountPrice) : undefined,
                       rating: Number(product.rating ?? 0),
+                      totalReviews: Number(product.totalReviews ?? 0),
                       stock: product.stock,
                       images: product.images,
                     });

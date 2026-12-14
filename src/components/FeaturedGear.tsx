@@ -287,6 +287,7 @@ const FeaturedGear = () => {
                               price: Number(product.price),
                               discountPrice: product.discountPrice ? Number(product.discountPrice) : undefined,
                               rating: Number(product.rating ?? 0),
+                              totalReviews: Number(product.totalReviews ?? 0),
                               stock: product.stock,
                               images: product.images,
                             });
@@ -307,13 +308,13 @@ const FeaturedGear = () => {
                           </h4>
                         </Link>
 
-                        <div className="flex items-center gap-1 mb-2">
+                        {Number(product.totalReviews ?? 0) > 0 && <div className="flex items-center gap-1 mb-2">
                           <Star className="h-3 w-3 fill-warning text-warning" />
                           <span className="text-[10px] text-muted-foreground">
                             {Number(product.rating ?? 0).toFixed(1)} (
                             {product.totalReviews ?? 0})
                           </span>
-                        </div>
+                        </div>}
 
                         {/* Price */}
                         <div className="flex items-center gap-2 mb-3">

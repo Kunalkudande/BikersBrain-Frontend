@@ -21,6 +21,7 @@ export interface WishlistProduct {
   price: number;
   discountPrice?: number;
   rating: number;
+  totalReviews?: number;
   stock: number;
   images: { imageUrl: string }[];
 }

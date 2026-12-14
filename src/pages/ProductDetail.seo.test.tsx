@@ -16,6 +16,8 @@ vi.mock("@/lib/api", () => ({
     getRelated: vi.fn(async () => ({ success: true, data: [] })),
     getCategories: vi.fn(async () => ({ success: true, data: [] })),
   },
+  settingsApi: { getPublic: vi.fn(async () => ({ success: true, data: {} })) },
+  couponsApi: { getPublic: vi.fn(async () => ({ success: true, data: [] })) },
   authApi: {}, newsletterApi: {}, userApi: {}, cartApi: {},
 }));
 afterEach(cleanup);
@@ -30,6 +32,8 @@ describe("server-loaded product navigation", () => {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(<HelmetProvider><QueryClientProvider client={queryClient}><StorefrontDataProvider data={{ url: "/products/coil-a", status: 200, product: product("coil-a", "Coil A"), categories: [] }}><AuthProvider><CartProvider><WishlistProvider><MemoryRouter initialEntries={["/products/coil-a"]}><Navigation /><Routes><Route path="/products/:slug" element={<ProductDetail />} /></Routes></MemoryRouter></WishlistProvider></CartProvider></AuthProvider></StorefrontDataProvider></QueryClientProvider></HelmetProvider>);
     expect(await screen.findByRole("heading", { name: "Coil A", level: 1 })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Reviews (0)" })).toBeInTheDocument();
+    expect(screen.queryByText("0.0 (0 reviews)")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Other product" }));
     expect(await screen.findByRole("heading", { name: "Coil B", level: 1 })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Original product" }));

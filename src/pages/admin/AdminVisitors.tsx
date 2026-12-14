@@ -24,6 +24,7 @@ interface Session {
   browser: string;
   os: string;
   city: string | null;
+  region: string | null;
   country: string | null;
   createdAt: string;
   lastSeenAt: string;
@@ -101,6 +102,13 @@ function pageLabel(path: string) {
   } catch {
     return path;
   }
+}
+function locationLabel(visitor: Session) {
+  const place = [visitor.city || visitor.region, visitor.country].filter(Boolean).join(", ");
+  if (place) return place;
+  return /^(10\.|127\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|::1$)/.test(visitor.ip)
+    ? "Unavailable (private IP)"
+    : "Unavailable";
 }
 function change(value: number | null) {
   return value === null
@@ -537,7 +545,7 @@ export default function AdminVisitors() {
               <h2 className="font-semibold">Visitor sessions</h2>
               <p className="text-xs text-muted-foreground mt-1">
                 {number(stats.visitorsPagination.total)} sessions · expand a row
-                to see the full journey.
+                to see the full journey. Location is approximate; private IPs cannot be located.
               </p>
             </div>
             <div className="overflow-x-auto">
@@ -585,8 +593,7 @@ export default function AdminVisitors() {
                           </span>
                         </td>
                         <td className="px-4 py-3">
-                          {[v.city, v.country].filter(Boolean).join(", ") ||
-                            "Unknown"}
+                          {locationLabel(v)}
                         </td>
                         <td className="px-4 py-3 capitalize">
                           {v.device}
