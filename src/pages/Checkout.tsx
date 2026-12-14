@@ -1,4 +1,5 @@
-﻿import { useState, useEffect, FormEvent } from "react";
+﻿import { useQuote } from "@/hooks/useQuote";
+import { useRef, useState, useEffect, FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
 import { CreditCard, Wallet, MapPin, Plus, Tag, ArrowLeft, ShieldCheck, User } from "lucide-react";
@@ -13,7 +14,7 @@ import Header from "@/components/Header";
 import Footer from "@/components/Footer";
 import { useCart } from "@/hooks/useCart";
 import { useAuth } from "@/hooks/useAuth";
-import { ordersApi, userApi, settingsApi } from "@/lib/api";
+import { ApiError, ordersApi, userApi, settingsApi } from "@/lib/api";
 import { useToast } from "@/hooks/use-toast";
 import { openRazorpayCheckout } from "@/lib/razorpay";
 
@@ -25,14 +26,14 @@ interface Address {
   addressLine2?: string;
   city: string;
   state: string;
-  pincode: string;
+  pinCode: string;
   isDefault: boolean;
 }
 
 export default function Checkout() {
   const navigate = useNavigate();
-  const { cart, refreshCart, clearCart, isGuest } = useCart();
-  const { isAuthenticated, user } = useAuth();
+  const { cart, cartError, isLoading: cartLoading, refreshCart, clearCart, isGuest } = useCart();
+  const { isAuthenticated, isLoading: authLoading, user } = useAuth();
   const { toast } = useToast();
 
   // Auth user address state
@@ -40,34 +41,74 @@ export default function Checkout() {
   const [selectedAddress, setSelectedAddress] = useState<string>("");
   const [showAddressForm, setShowAddressForm] = useState(false);
   const [newAddress, setNewAddress] = useState({
-    fullName: "", phone: "", addressLine1: "", addressLine2: "", city: "", state: "", pincode: "",
+    fullName: "",
+    phone: "",
+    addressLine1: "",
+    addressLine2: "",
+    city: "",
+    state: "",
+    pincode: "",
   });
 
   // Guest contact + address
   const [contact, setContact] = useState({ name: "", email: "", phone: "" });
   const [guestAddress, setGuestAddress] = useState({
-    addressLine1: "", addressLine2: "", city: "", state: "", pincode: "",
+    addressLine1: "",
+    addressLine2: "",
+    city: "",
+    state: "",
+    pincode: "",
   });
 
   // Shared
   const [paymentMethod, setPaymentMethod] = useState<"RAZORPAY" | "COD">("RAZORPAY");
-  const [codAvailable, setCodAvailable] = useState(true);
+  const [codAvailable, setCodAvailable] = useState(false);
+  const [onlineAvailable, setOnlineAvailable] = useState(false);
+  const [settingsError, setSettingsError] = useState("");
+  const [settingsLoaded, setSettingsLoaded] = useState(false);
   const [couponCode, setCouponCode] = useState("");
-  const [couponApplied, setCouponApplied] = useState<{ code: string; discount: number } | null>(null);
+  const [couponApplied, setCouponApplied] = useState("");
   const [isPlacing, setIsPlacing] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
 
   // ── Constants ─────────────────────────────────────────────────────────
   const INDIAN_STATES = [
-    "Andhra Pradesh", "Arunachal Pradesh", "Assam", "Bihar", "Chhattisgarh",
-    "Goa", "Gujarat", "Haryana", "Himachal Pradesh", "Jharkhand",
-    "Karnataka", "Kerala", "Madhya Pradesh", "Maharashtra", "Manipur",
-    "Meghalaya", "Mizoram", "Nagaland", "Odisha", "Punjab",
-    "Rajasthan", "Sikkim", "Tamil Nadu", "Telangana", "Tripura",
-    "Uttar Pradesh", "Uttarakhand", "West Bengal",
-    "Andaman and Nicobar Islands", "Chandigarh",
+    "Andhra Pradesh",
+    "Arunachal Pradesh",
+    "Assam",
+    "Bihar",
+    "Chhattisgarh",
+    "Goa",
+    "Gujarat",
+    "Haryana",
+    "Himachal Pradesh",
+    "Jharkhand",
+    "Karnataka",
+    "Kerala",
+    "Madhya Pradesh",
+    "Maharashtra",
+    "Manipur",
+    "Meghalaya",
+    "Mizoram",
+    "Nagaland",
+    "Odisha",
+    "Punjab",
+    "Rajasthan",
+    "Sikkim",
+    "Tamil Nadu",
+    "Telangana",
+    "Tripura",
+    "Uttar Pradesh",
+    "Uttarakhand",
+    "West Bengal",
+    "Andaman and Nicobar Islands",
+    "Chandigarh",
     "Dadra and Nagar Haveli and Daman and Diu",
-    "Delhi", "Jammu and Kashmir", "Ladakh", "Lakshadweep", "Puducherry",
+    "Delhi",
+    "Jammu and Kashmir",
+    "Ladakh",
+    "Lakshadweep",
+    "Puducherry",
   ];
 
   // ── Validation regexes ────────────────────────────────────────────────
@@ -128,60 +169,77 @@ export default function Checkout() {
   };
 
   useEffect(() => {
-    if (!cart || cart.items.length === 0) { navigate("/cart"); return; }
+    if (authLoading || cartLoading || (isAuthenticated && !cart && !cartError)) return;
+    if (cartError || !cart || cart.items.length === 0) {
+      navigate("/cart");
+      return;
+    }
     if (isAuthenticated) {
-      userApi.getAddresses().then((res) => {
-        if (res.success && res.data) {
-          setAddresses(res.data as Address[]);
-          const def = (res.data as Address[]).find((a) => a.isDefault);
-          if (def) setSelectedAddress(def.id);
-        }
-      }).catch(() => {});
+      userApi
+        .getAddresses()
+        .then((res) => {
+          if (res.success && res.data) {
+            setAddresses(res.data as Address[]);
+            const def = (res.data as Address[]).find((a) => a.isDefault);
+            if (def) setSelectedAddress(def.id);
+          }
+        })
+        .catch(() => {});
     }
-  }, [cart, isAuthenticated, navigate]);
+  }, [cart, cartError, cartLoading, authLoading, isAuthenticated, navigate]);
 
-  // Fetch COD availability from site settings
-  useEffect(() => {
-    settingsApi.getPublic().then((res) => {
-      const settings = res.data as { cod_enabled?: string } | undefined;
-      if (settings?.cod_enabled === "false") {
-        setCodAvailable(false);
-        setPaymentMethod("RAZORPAY");
-      }
-    }).catch(() => {});
-  }, []);
-
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const items = cart?.items ?? [];
-  const subtotal = items.reduce((sum: number, item: any) =>
-    sum + Number(item.product.discountPrice || item.product.price) * item.quantity, 0);
-  const shipping = subtotal >= 2999 ? 0 : 99;
-  const couponDiscount = couponApplied?.discount || 0;
-  const total = subtotal + shipping - couponDiscount;
-
-  const handleApplyCoupon = async () => {
-    if (!couponCode.trim()) return;
-    try {
-      const res = await ordersApi.applyCoupon(couponCode.trim(), subtotal);
-      if (res.success) {
-        setCouponApplied({ code: couponCode.trim().toUpperCase(), discount: (res.data as { discount: number }).discount });
-        toast({ title: "Coupon applied!" });
-      }
-    } catch {
-      toast({ title: "Invalid coupon", variant: "destructive" });
-    }
+  const loadMethods = () => {
+    setSettingsError("");
+    settingsApi
+      .getPublic()
+      .then((res) => {
+        const settings = res.data as { cod_enabled?: string; online_enabled?: string };
+        const cod = settings.cod_enabled !== "false";
+        const online = settings.online_enabled === "true" && !!import.meta.env.VITE_RAZORPAY_KEY_ID;
+        setCodAvailable(cod);
+        setOnlineAvailable(online);
+        setPaymentMethod(online ? "RAZORPAY" : "COD");
+        setSettingsLoaded(true);
+      })
+      .catch((e) => setSettingsError(e.message));
   };
+  useEffect(loadMethods, []);
+
+  const items = cart?.items ?? [];
+  const {
+    quote,
+    lineTotal,
+    lines,
+    checking,
+    error: quoteError,
+    retry,
+  } = useQuote(items, couponApplied || undefined);
+  const {
+    subtotal,
+    shippingCharge: shipping,
+    total,
+    discount: couponDiscount,
+  } = quote || { subtotal: 0, shippingCharge: 0, total: 0, discount: 0 };
+  const handleApplyCoupon = () => setCouponApplied(couponCode.trim().toUpperCase());
 
   const handleAddAddress = async (e: FormEvent) => {
     e.preventDefault();
     try {
-      const res = await userApi.addAddress(newAddress);
+      const res = await userApi.addAddress({ ...newAddress, pinCode: newAddress.pincode, addressType: "HOME" });
       if (res.success && res.data) {
         const created = res.data as Address;
         setAddresses((prev) => [...prev, created]);
         setSelectedAddress(created.id);
         setShowAddressForm(false);
-        setNewAddress({ fullName: "", phone: "", addressLine1: "", addressLine2: "", city: "", state: "", pincode: "" });
+        setNewAddress({
+          fullName: "",
+          phone: "",
+          addressLine1: "",
+          addressLine2: "",
+          city: "",
+          state: "",
+          pincode: "",
+        });
         toast({ title: "Address added!" });
       }
     } catch {
@@ -189,137 +247,88 @@ export default function Checkout() {
     }
   };
 
+  const attempt = useRef<{ basket: string; key: string } | null>(null);
+  const busy = useRef(false);
   const handlePlaceOrder = async () => {
-    setIsPlacing(true);
-    try {
-      if (isGuest) {
-        if (!validateGuestForm()) {
-          toast({ title: "Please fix the highlighted errors before continuing", variant: "destructive" });
-          setIsPlacing(false); return;
-        }
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const orderItems = items.map((item: any) => ({
-          productId: item.product.id,
-          variantId: item.variantId || undefined,
-          quantity: item.quantity,
-        }));
-        const res = await ordersApi.createGuest({
-          contact,
-          address: guestAddress,
-          items: orderItems,
-          paymentMethod,
-          couponCode: couponApplied?.code || undefined,
-        });
-        if (res.success && res.data) {
-          const { order, razorpayOrder } = res.data as {
-            order: { id: string; orderNumber: string; total: number };
-            razorpayOrder: { id: string; amount: number; currency: string } | null;
-          };
-          if (paymentMethod === "RAZORPAY" && razorpayOrder) {
-            openRazorpayCheckout({
-              orderId: razorpayOrder.id,
-              amount: razorpayOrder.amount,
-              prefill: { name: contact.name, email: contact.email, contact: contact.phone },
-              onSuccess: async (response) => {
-                try {
-                  await ordersApi.verifyGuestPayment({
-                    razorpay_payment_id: response.razorpay_payment_id,
-                    razorpay_order_id: response.razorpay_order_id,
-                    razorpay_signature: response.razorpay_signature,
-                  });
-                  clearCart();
-                  navigate(
-                    `/order-success?orderNumber=${order.orderNumber}&total=${order.total}&email=${encodeURIComponent(contact.email)}`,
-                    { replace: true }
-                  );
-                } catch {
-                  toast({ title: "Payment verification failed. Contact support.", variant: "destructive" });
-                } finally { setIsPlacing(false); }
-              },
-              onFailure: (error) => {
-                const reason =
-                  (error as { description?: string })?.description ||
-                  (error as { reason?: string })?.reason ||
-                  (error as { message?: string })?.message ||
-                  "Payment failed";
-                if (!reason.toLowerCase().includes("cancel")) {
-                  toast({ title: `Payment failed: ${reason}`, variant: "destructive" });
-                }
-                setIsPlacing(false);
-              },
-            });
-            return;
-          } else {
-            clearCart();
-            navigate(
-              `/order-success?orderNumber=${order.orderNumber}&total=${order.total}&email=${encodeURIComponent(contact.email)}`,
-              { replace: true }
-            );
-          }
-        }
-      } else {
-        if (!selectedAddress) {
-          toast({ title: "Select a delivery address", variant: "destructive" });
-          setIsPlacing(false); return;
-        }
-        const res = await ordersApi.create({
-          addressId: selectedAddress,
-          paymentMethod,
-          couponCode: couponApplied?.code || undefined,
-        });
-        if (res.success && res.data) {
-          const { order, razorpayOrder } = res.data as {
-            order: { id: string; orderNumber: string; total: number };
-            razorpayOrder: { id: string; amount: number; currency: string } | null;
-          };
-          if (paymentMethod === "RAZORPAY" && razorpayOrder) {
-            openRazorpayCheckout({
-              orderId: razorpayOrder.id,
-              amount: razorpayOrder.amount,
-              prefill: { name: user?.fullName || "", email: user?.email || "", contact: user?.phone || "" },
-              onSuccess: async (response) => {
-                try {
-                  await ordersApi.verifyPayment({
-                    razorpay_payment_id: response.razorpay_payment_id,
-                    razorpay_order_id: response.razorpay_order_id,
-                    razorpay_signature: response.razorpay_signature,
-                  });
-                  await refreshCart();
-                  navigate(
-                    `/order-success?orderNumber=${order.orderNumber}&total=${order.total}&email=${encodeURIComponent(user?.email || "")}`,
-                    { replace: true }
-                  );
-                } catch {
-                  toast({ title: "Payment verification failed. Contact support.", variant: "destructive" });
-                } finally { setIsPlacing(false); }
-              },
-              onFailure: (error) => {
-                const reason =
-                  (error as { description?: string })?.description ||
-                  (error as { reason?: string })?.reason ||
-                  (error as { message?: string })?.message ||
-                  "Payment failed";
-                if (!reason.toLowerCase().includes("cancel")) {
-                  toast({ title: `Payment failed: ${reason}`, variant: "destructive" });
-                }
-                setIsPlacing(false);
-              },
-            });
-            return;
-          } else {
-            await refreshCart();
-            navigate(
-              `/order-success?orderNumber=${order.orderNumber}&total=${order.total}&email=${encodeURIComponent(user?.email || "")}`,
-              { replace: true }
-            );
-          }
-        }
-      }
-    } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : "Failed to place order";
-      toast({ title: message, variant: "destructive" });
-    } finally {
+    if (!quote || checking || busy.current || !(paymentMethod === "COD" ? codAvailable : onlineAvailable)) return;
+    if (isGuest && !validateGuestForm()) {
+      toast({ title: "Please fix the highlighted errors before continuing", variant: "destructive" });
+      return;
+    }
+    if (!isGuest && !selectedAddress) {
+      toast({ title: "Select a delivery address", variant: "destructive" });
+      return;
+    }
+    const common = { quoteId: quote.quoteId, paymentMethod, couponCode: couponApplied || undefined };
+    const basket = JSON.stringify([
+      common,
+      isGuest ? [contact, guestAddress, lines] : [user?.id, selectedAddress],
+    ]);
+    if (attempt.current?.basket !== basket) attempt.current = { basket, key: crypto.randomUUID() };
+    const checkoutKey = attempt.current.key;
+    const unlock = () => {
+      busy.current = false;
       setIsPlacing(false);
+    };
+    const finish = async () => {
+      sessionStorage.setItem("lastReceipt", checkoutKey);
+      navigate("/order-success", { replace: true });
+      if (isGuest) await clearCart(items);
+      else await refreshCart();
+    };
+    setIsPlacing(true);
+    busy.current = true;
+    try {
+      const res = isGuest
+        ? await ordersApi.createGuest({ ...common, checkoutKey, contact, address: guestAddress, items: lines })
+        : await ordersApi.create({ ...common, checkoutKey, addressId: selectedAddress });
+      const { order, razorpayOrder } = res.data as {
+        order: { orderNumber: string };
+        razorpayOrder: { id: string; amount: number; currency: string } | null;
+      };
+      if (!razorpayOrder) {
+        await finish();
+        return;
+      }
+      await openRazorpayCheckout({
+        orderId: razorpayOrder.id,
+        amount: razorpayOrder.amount,
+        prefill: isGuest
+          ? { name: contact.name, email: contact.email, contact: contact.phone }
+          : { name: user?.fullName || "", email: user?.email || "", contact: user?.phone || "" },
+        onSuccess: async (response) => {
+          try {
+            await (isGuest ? ordersApi.verifyGuestPayment : ordersApi.verifyPayment)(response);
+            await finish();
+          } catch (error) {
+            toast({
+              title: "Check payment status before retrying",
+              description:
+                order.orderNumber + " · " + (error instanceof Error ? error.message : "Contact support."),
+              variant: "destructive",
+            });
+          } finally {
+            unlock();
+          }
+        },
+        onFailure: () => {
+          toast({
+            title: "Payment incomplete",
+            description:
+              "Retry the same checkout within 15 minutes. Check order " +
+              order.orderNumber +
+              " before paying again.",
+          });
+          unlock();
+        },
+      });
+    } catch (error) {
+      if (error instanceof ApiError && [400, 409, 503].includes(error.status)) {
+        attempt.current = null;
+        void retry();
+      }
+      toast({ title: error instanceof Error ? error.message : "Could not place order", variant: "destructive" });
+      unlock();
     }
   };
 
@@ -339,7 +348,6 @@ export default function Checkout() {
 
         <div className="grid lg:grid-cols-3 gap-8">
           <div className="lg:col-span-2 space-y-8">
-
             {/* Payment Method — always shown first */}
             <section>
               <h2 className="font-oswald text-lg font-bold uppercase flex items-center gap-2 mb-4">
@@ -352,14 +360,20 @@ export default function Checkout() {
               >
                 <label
                   className={`flex items-center gap-3 bg-card rounded-lg border p-4 cursor-pointer transition-colors ${
-                    paymentMethod === "RAZORPAY" ? "border-primary" : "border-border"
+                    !onlineAvailable
+                      ? "opacity-50 cursor-not-allowed"
+                      : paymentMethod === "RAZORPAY"
+                        ? "border-primary"
+                        : "border-border"
                   }`}
                 >
-                  <RadioGroupItem value="RAZORPAY" />
+                  <RadioGroupItem value="RAZORPAY" disabled={!onlineAvailable} />
                   <CreditCard className="h-5 w-5 text-primary" />
                   <div>
                     <p className="font-semibold text-sm">Pay Online</p>
-                    <p className="text-xs text-muted-foreground">UPI, QR Code, Cards, Net Banking, Wallets</p>
+                    <p className="text-xs text-muted-foreground">
+                      {onlineAvailable ? "UPI, QR Code, Cards, Net Banking, Wallets" : "Currently unavailable"}
+                    </p>
                   </div>
                 </label>
                 <label
@@ -377,6 +391,19 @@ export default function Checkout() {
                   </div>
                 </label>
               </RadioGroup>
+              {settingsError && (
+                <p role="alert">
+                  {settingsError}{" "}
+                  <button className="text-primary" onClick={loadMethods}>
+                    Retry
+                  </button>
+                </p>
+              )}
+              {settingsLoaded && !onlineAvailable && !codAvailable && (
+                <p className="text-amber-400 mt-2">
+                  Payment methods are currently unavailable. Please contact the store.
+                </p>
+              )}
             </section>
 
             {/* GUEST: Contact Details */}
@@ -418,7 +445,9 @@ export default function Checkout() {
                         inputMode="numeric"
                         className={errors.contactPhone ? "border-destructive" : ""}
                       />
-                      {errors.contactPhone && <p className="text-xs text-destructive mt-1">{errors.contactPhone}</p>}
+                      {errors.contactPhone && (
+                        <p className="text-xs text-destructive mt-1">{errors.contactPhone}</p>
+                      )}
                     </div>
                   </div>
                   <div>
@@ -511,7 +540,9 @@ export default function Checkout() {
                         </SelectTrigger>
                         <SelectContent>
                           {INDIAN_STATES.map((s) => (
-                            <SelectItem key={s} value={s}>{s}</SelectItem>
+                            <SelectItem key={s} value={s}>
+                              {s}
+                            </SelectItem>
                           ))}
                         </SelectContent>
                       </Select>
@@ -522,7 +553,10 @@ export default function Checkout() {
                       <Input
                         value={guestAddress.pincode}
                         onChange={(e) => {
-                          setGuestAddress((p) => ({ ...p, pincode: e.target.value.replace(/\D/g, "").slice(0, 6) }));
+                          setGuestAddress((p) => ({
+                            ...p,
+                            pincode: e.target.value.replace(/\D/g, "").slice(0, 6),
+                          }));
                           if (errors.pincode) setErrors((p) => ({ ...p, pincode: "" }));
                         }}
                         onBlur={() => validateField("pincode", guestAddress.pincode)}
@@ -545,134 +579,142 @@ export default function Checkout() {
                   <MapPin className="h-5 w-5 text-primary" /> Delivery Address
                 </h2>
                 {addresses.length > 0 && (
-                      <RadioGroup value={selectedAddress} onValueChange={setSelectedAddress} className="space-y-3">
-                        {addresses.map((a) => (
-                          <label
-                            key={a.id}
-                            className={`flex items-start gap-3 bg-card rounded-lg border p-4 cursor-pointer transition-colors ${
-                              selectedAddress === a.id ? "border-primary" : "border-border"
-                            }`}
-                          >
-                            <RadioGroupItem value={a.id} className="mt-1" />
-                            <div className="text-sm">
-                              <p className="font-semibold">
-                                {a.fullName} <span className="text-muted-foreground font-normal">({a.phone})</span>
-                              </p>
-                              <p className="text-muted-foreground">
-                                {a.addressLine1}{a.addressLine2 ? `, ${a.addressLine2}` : ""}
-                              </p>
-                              <p className="text-muted-foreground">
-                                {a.city}, {a.state} — {a.pincode}
-                              </p>
-                              {a.isDefault && (
-                                <Badge variant="secondary" className="mt-1 text-[10px]">Default</Badge>
-                              )}
-                            </div>
-                          </label>
-                        ))}
-                      </RadioGroup>
-                    )}
-                    {!showAddressForm ? (
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        className="mt-3 gap-1"
-                        onClick={() => setShowAddressForm(true)}
+                  <RadioGroup value={selectedAddress} onValueChange={setSelectedAddress} className="space-y-3">
+                    {addresses.map((a) => (
+                      <label
+                        key={a.id}
+                        className={`flex items-start gap-3 bg-card rounded-lg border p-4 cursor-pointer transition-colors ${
+                          selectedAddress === a.id ? "border-primary" : "border-border"
+                        }`}
                       >
-                        <Plus className="h-4 w-4" /> Add New Address
+                        <RadioGroupItem value={a.id} className="mt-1" />
+                        <div className="text-sm">
+                          <p className="font-semibold">
+                            {a.fullName} <span className="text-muted-foreground font-normal">({a.phone})</span>
+                          </p>
+                          <p className="text-muted-foreground">
+                            {a.addressLine1}
+                            {a.addressLine2 ? `, ${a.addressLine2}` : ""}
+                          </p>
+                          <p className="text-muted-foreground">
+                            {a.city}, {a.state} — {a.pinCode}
+                          </p>
+                          {a.isDefault && (
+                            <Badge variant="secondary" className="mt-1 text-[10px]">
+                              Default
+                            </Badge>
+                          )}
+                        </div>
+                      </label>
+                    ))}
+                  </RadioGroup>
+                )}
+                {!showAddressForm ? (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="mt-3 gap-1"
+                    onClick={() => setShowAddressForm(true)}
+                  >
+                    <Plus className="h-4 w-4" /> Add New Address
+                  </Button>
+                ) : (
+                  <motion.form
+                    initial={{ opacity: 0, height: 0 }}
+                    animate={{ opacity: 1, height: "auto" }}
+                    onSubmit={handleAddAddress}
+                    className="mt-4 bg-card rounded-lg border border-border p-4 space-y-3"
+                  >
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <Label className="text-xs">Full Name *</Label>
+                        <Input
+                          value={newAddress.fullName}
+                          onChange={(e) =>
+                            setNewAddress((p) => ({ ...p, fullName: e.target.value.replace(/[^a-zA-Z\s]/g, "") }))
+                          }
+                          placeholder="Full name"
+                          maxLength={100}
+                          required
+                        />
+                      </div>
+                      <div>
+                        <Label className="text-xs">Phone *</Label>
+                        <Input
+                          value={newAddress.phone}
+                          onChange={(e) =>
+                            setNewAddress((p) => ({ ...p, phone: e.target.value.replace(/\D/g, "").slice(0, 10) }))
+                          }
+                          placeholder="10-digit mobile"
+                          maxLength={10}
+                          inputMode="numeric"
+                          required
+                        />
+                      </div>
+                    </div>
+                    <div>
+                      <Label className="text-xs">Address Line 1 *</Label>
+                      <Input
+                        value={newAddress.addressLine1}
+                        onChange={(e) => setNewAddress((p) => ({ ...p, addressLine1: e.target.value }))}
+                        required
+                      />
+                    </div>
+                    <div>
+                      <Label className="text-xs">Address Line 2</Label>
+                      <Input
+                        value={newAddress.addressLine2}
+                        onChange={(e) => setNewAddress((p) => ({ ...p, addressLine2: e.target.value }))}
+                      />
+                    </div>
+                    <div className="grid grid-cols-3 gap-3">
+                      <div>
+                        <Label className="text-xs">City *</Label>
+                        <Input
+                          value={newAddress.city}
+                          onChange={(e) =>
+                            setNewAddress((p) => ({ ...p, city: e.target.value.replace(/[^a-zA-Z\s]/g, "") }))
+                          }
+                          required
+                        />
+                      </div>
+                      <div>
+                        <Label className="text-xs">State *</Label>
+                        <Select
+                          value={newAddress.state}
+                          onValueChange={(val) => setNewAddress((p) => ({ ...p, state: val }))}
+                        >
+                          <SelectTrigger>
+                            <SelectValue placeholder="Select state" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {INDIAN_STATES.map((s) => (
+                              <SelectItem key={s} value={s}>
+                                {s}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
+                      <div>
+                        <Label className="text-xs">Pincode *</Label>
+                        <Input
+                          value={newAddress.pincode}
+                          onChange={(e) => setNewAddress((p) => ({ ...p, pincode: e.target.value }))}
+                          required
+                        />
+                      </div>
+                    </div>
+                    <div className="flex gap-2">
+                      <Button type="submit" size="sm">
+                        Save Address
                       </Button>
-                    ) : (
-                      <motion.form
-                        initial={{ opacity: 0, height: 0 }}
-                        animate={{ opacity: 1, height: "auto" }}
-                        onSubmit={handleAddAddress}
-                        className="mt-4 bg-card rounded-lg border border-border p-4 space-y-3"
-                      >
-                        <div className="grid grid-cols-2 gap-3">
-                          <div>
-                            <Label className="text-xs">Full Name *</Label>
-                            <Input
-                              value={newAddress.fullName}
-                              onChange={(e) => setNewAddress((p) => ({ ...p, fullName: e.target.value.replace(/[^a-zA-Z\s]/g, "") }))}
-                              placeholder="Full name"
-                              maxLength={100}
-                              required
-                            />
-                          </div>
-                          <div>
-                            <Label className="text-xs">Phone *</Label>
-                            <Input
-                              value={newAddress.phone}
-                              onChange={(e) => setNewAddress((p) => ({ ...p, phone: e.target.value.replace(/\D/g, "").slice(0, 10) }))}
-                              placeholder="10-digit mobile"
-                              maxLength={10}
-                              inputMode="numeric"
-                              required
-                            />
-                          </div>
-                        </div>
-                        <div>
-                          <Label className="text-xs">Address Line 1 *</Label>
-                          <Input
-                            value={newAddress.addressLine1}
-                            onChange={(e) => setNewAddress((p) => ({ ...p, addressLine1: e.target.value }))}
-                            required
-                          />
-                        </div>
-                        <div>
-                          <Label className="text-xs">Address Line 2</Label>
-                          <Input
-                            value={newAddress.addressLine2}
-                            onChange={(e) => setNewAddress((p) => ({ ...p, addressLine2: e.target.value }))}
-                          />
-                        </div>
-                        <div className="grid grid-cols-3 gap-3">
-                          <div>
-                            <Label className="text-xs">City *</Label>
-                            <Input
-                              value={newAddress.city}
-                              onChange={(e) => setNewAddress((p) => ({ ...p, city: e.target.value.replace(/[^a-zA-Z\s]/g, "") }))}
-                              required
-                            />
-                          </div>
-                          <div>
-                            <Label className="text-xs">State *</Label>
-                            <Select
-                              value={newAddress.state}
-                              onValueChange={(val) => setNewAddress((p) => ({ ...p, state: val }))}
-                            >
-                              <SelectTrigger>
-                                <SelectValue placeholder="Select state" />
-                              </SelectTrigger>
-                              <SelectContent>
-                                {INDIAN_STATES.map((s) => (
-                                  <SelectItem key={s} value={s}>{s}</SelectItem>
-                                ))}
-                              </SelectContent>
-                            </Select>
-                          </div>
-                          <div>
-                            <Label className="text-xs">Pincode *</Label>
-                            <Input
-                              value={newAddress.pincode}
-                              onChange={(e) => setNewAddress((p) => ({ ...p, pincode: e.target.value }))}
-                              required
-                            />
-                          </div>
-                        </div>
-                        <div className="flex gap-2">
-                          <Button type="submit" size="sm">Save Address</Button>
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => setShowAddressForm(false)}
-                          >
-                            Cancel
-                          </Button>
-                        </div>
-                      </motion.form>
-                    )}
+                      <Button type="button" variant="ghost" size="sm" onClick={() => setShowAddressForm(false)}>
+                        Cancel
+                      </Button>
+                    </div>
+                  </motion.form>
+                )}
               </section>
             )}
           </div>
@@ -688,9 +730,7 @@ export default function Checkout() {
                     <span className="text-muted-foreground truncate mr-2">
                       {item.product.name} x{item.quantity}
                     </span>
-                    <span>
-                      ₹{((item.product.discountPrice || item.product.price) * item.quantity).toLocaleString()}
-                    </span>
+                    <span>₹{lineTotal(item).toLocaleString()}</span>
                   </div>
                 ))}
               </div>
@@ -709,7 +749,10 @@ export default function Checkout() {
                     <Button
                       variant="ghost"
                       size="sm"
-                      onClick={() => { setCouponApplied(null); setCouponCode(""); }}
+                      onClick={() => {
+                        setCouponApplied("");
+                        setCouponCode("");
+                      }}
                     >
                       Remove
                     </Button>
@@ -719,52 +762,82 @@ export default function Checkout() {
                     </Button>
                   )}
                 </div>
-                {couponApplied && (
+                {couponApplied && quote && (
                   <p className="text-xs text-green-500 mt-1">
-                    &quot;{couponApplied.code}&quot; — ₹{couponApplied.discount} off
+                    &quot;{couponApplied}&quot; — ₹{couponDiscount} off
                   </p>
                 )}
               </div>
               <Separator />
-              <div className="space-y-2 text-sm">
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">Subtotal</span>
-                  <span>₹{subtotal.toLocaleString()}</span>
+              {!quote ? (
+                <div role="status" className="text-sm">
+                  {quoteError ? (
+                    <>
+                      {quoteError.message}{" "}
+                      <Button variant="outline" onClick={() => retry()}>
+                        Retry
+                      </Button>{" "}
+                      <button className="text-primary" onClick={() => navigate("/cart")}>
+                        Edit cart
+                      </button>
+                    </>
+                  ) : (
+                    "Checking prices and availability…"
+                  )}
                 </div>
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">Shipping</span>
-                  <span className={shipping === 0 ? "text-green-500" : ""}>
-                    {shipping === 0 ? "FREE" : `₹${shipping}`}
-                  </span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">GST</span>
-                  <span className="text-green-500">Included</span>
-                </div>
-                {couponDiscount > 0 && (
-                  <div className="flex justify-between text-green-500">
-                    <span>Coupon discount</span>
-                    <span>-₹{couponDiscount.toLocaleString()}</span>
+              ) : (
+                <div className="space-y-2 text-sm">
+                  <div className="flex justify-between">
+                    <span className="text-muted-foreground">Subtotal</span>
+                    <span>₹{subtotal.toLocaleString()}</span>
                   </div>
-                )}
-                <Separator />
-                <div className="flex justify-between font-bold text-base">
-                  <span>Total</span>
-                  <span className="text-primary">₹{total.toLocaleString()}</span>
+                  <div className="flex justify-between">
+                    <span className="text-muted-foreground">Shipping</span>
+                    <span className={shipping === 0 ? "text-green-500" : ""}>
+                      {shipping === 0 ? "FREE" : `₹${shipping}`}
+                    </span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-muted-foreground">GST</span>
+                    <span className="text-green-500">Included</span>
+                  </div>
+                  {couponDiscount > 0 && (
+                    <div className="flex justify-between text-green-500">
+                      <span>Coupon discount</span>
+                      <span>-₹{couponDiscount.toLocaleString()}</span>
+                    </div>
+                  )}
+                  <Separator />
+                  <div className="flex justify-between font-bold text-base">
+                    <span>Total</span>
+                    <span className="text-primary">₹{total.toLocaleString()}</span>
+                  </div>
                 </div>
-              </div>
+              )}
               <Button
                 className="w-full font-barlow-condensed font-semibold uppercase tracking-wider gap-2"
                 size="lg"
                 onClick={handlePlaceOrder}
-                disabled={isPlacing}
+                disabled={
+                  isPlacing || checking || !quote || !(paymentMethod === "COD" ? codAvailable : onlineAvailable)
+                }
               >
-                {isPlacing ? (
+                {!settingsLoaded ? (
+                  "Checking payment options"
+                ) : !onlineAvailable && !codAvailable ? (
+                  "Payment unavailable"
+                ) : !quote ? (
+                  "Review order"
+                ) : isPlacing ? (
                   "Processing..."
                 ) : paymentMethod === "RAZORPAY" ? (
-                  <><CreditCard className="h-4 w-4" /> Continue to Pay ₹{total.toLocaleString()}</>
+                  <>
+                    <CreditCard className="h-4 w-4" /> Continue to Pay ₹{total.toLocaleString()}
+                  </>
                 ) : (
-                  <><Wallet className="h-4 w-4" /> Place Order (COD)</>
+                  <>
+                    <Wallet className="h-4 w-4" /> Place Order (COD)
+                  </>
                 )}
               </Button>
               <p className="flex items-center gap-1 text-xs text-muted-foreground justify-center">

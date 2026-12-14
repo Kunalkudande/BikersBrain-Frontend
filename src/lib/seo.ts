@@ -1,3 +1,4 @@
+import { startingVariant } from "./catalogPrice";
 export const SITE_NAME = "BikersBrain";
 export const SITE_URL = (import.meta.env.VITE_SITE_URL || "https://bikersbrain.in").replace(/\/$/, "");
 export const DEFAULT_OG_IMAGE = `${SITE_URL}/og-image.png`;
@@ -165,7 +166,7 @@ export function productJsonLd(product: {
     offers: {
       "@type": "Offer",
       priceCurrency: "INR",
-      price: (Number(product.discountPrice || product.price) + Number((product.variants?.find(variant => variant.stock > 0) || product.variants?.[0])?.additionalPrice || 0)).toFixed(2),
+      price: (Number(product.discountPrice || product.price) + Number(startingVariant(product.variants)?.additionalPrice || 0)).toFixed(2),
       availability:
         (product.variants?.length ? product.variants.some(variant => variant.stock > 0) : product.stock > 0)
           ? "https://schema.org/InStock"

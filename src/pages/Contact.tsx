@@ -1,4 +1,5 @@
-import { useState, FormEvent } from "react";
+import { Link, useLocation } from "react-router-dom";
+import { useEffect,useState, FormEvent } from "react";
 import { motion } from "framer-motion";
 import { Mail, Phone, MapPin, Send, Clock } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -12,6 +13,8 @@ import { contactApi } from "@/lib/api";
 import { useToast } from "@/hooks/use-toast";
 
 export default function Contact() {
+  const {hash}=useLocation();
+  useEffect(()=>{if(hash==="#faq")document.getElementById("faq")?.scrollIntoView()},[hash]);
   const { toast } = useToast();
   const [form, setForm] = useState({ name: "", email: "", subject: "", message: "" });
   const [loading, setLoading] = useState(false);
@@ -140,6 +143,16 @@ export default function Contact() {
             </div>
           </div>
         </section>
+        <section id="faq" className="scroll-mt-52 max-w-5xl mx-auto px-4 pb-20">
+        <h2 className="font-oswald text-2xl uppercase mb-4">Frequently asked questions</h2>
+        <div className="divide-y rounded-xl bg-card border px-5">
+        {[
+        ["How can I track my order?","Use your order number on the tracking page. Signed-in customers can also open My Orders.","Track order","/track-order"],
+        ["How do I check if a part fits?","Check the product’s listed vehicle compatibility. If the model is missing, contact us with your make, model, year and part number before ordering.","Browse products","/products"],
+        ["How can I request a return?","Check the return window and exclusions, then follow the support instructions in our policy.","Read the return policy","/return-policy"],
+        ["Where can I check shipping costs?","Checkout shows the shipping charge before you place an order.","Read the shipping policy","/shipping-policy"]
+        ].map(([question,answer,label,to])=><details key={to} className="py-4"><summary className="cursor-pointer font-semibold">{question}</summary><p className="text-muted-foreground mt-2">{answer} <Link to={to} className="text-primary underline">{label}</Link></p></details>)}
+        </div></section>
       </main>
       <Footer />
     </div>

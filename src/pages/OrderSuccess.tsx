@@ -1,4 +1,6 @@
-import { useSearchParams, Link } from "react-router-dom";
+import { ordersApi } from "@/lib/api";
+import { useQuery } from "@tanstack/react-query";
+import { Link } from "react-router-dom";
 import { motion } from "framer-motion";
 import { CheckCircle2, Package, ArrowRight, UserPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -8,12 +10,36 @@ import Footer from "@/components/Footer";
 import { useAuth } from "@/hooks/useAuth";
 
 export default function OrderSuccess() {
-  const [params] = useSearchParams();
+  const key = sessionStorage.getItem("lastReceipt") || "";
   const { isAuthenticated } = useAuth();
 
-  const orderNumber = params.get("orderNumber") || "–";
-  const total = params.get("total") ? Number(params.get("total")) : null;
-  const email = params.get("email") || "";
+  const receipt = useQuery({
+    queryKey: ["receipt", key],
+    queryFn: async () => (await ordersApi.receipt(key)).data,
+    enabled: !!key,
+    retry: false,
+  });
+  if (!receipt.data)
+    return (
+      <>
+        <Header />
+        <main className="min-h-[50vh] py-24 text-center">
+          {key && receipt.isFetching ? (
+            "Checking order…"
+          ) : (
+            <>
+              No confirmed receipt available.{" "}
+              <Link className="text-primary" to="/track-order">
+                Track an order
+              </Link>
+            </>
+          )}
+        </main>
+        <Footer />
+      </>
+    );
+  const orderNumber = receipt.data.orderNumber;
+  const total = Number(receipt.data.total);
 
   return (
     <div className="min-h-screen bg-background">
@@ -69,15 +95,9 @@ export default function OrderSuccess() {
             </>
           )}
 
-          {email && (
-            <>
-              <Separator />
-              <p className="text-xs text-muted-foreground text-left">
-                A confirmation email has been sent to{" "}
-                <span className="text-foreground font-medium">{email}</span>
-              </p>
-            </>
-          )}
+          <Link className="text-primary block mt-4" to={"/track-order?order=" + encodeURIComponent(orderNumber)}>
+            Track order →
+          </Link>
         </motion.div>
 
         <motion.div
@@ -100,7 +120,7 @@ export default function OrderSuccess() {
               <div className="bg-secondary/40 border border-border rounded-lg p-4 text-sm text-left space-y-2">
                 <p className="font-semibold flex items-center gap-2">
                   <UserPlus className="h-4 w-4 text-primary" />
-                  Create an account to track your order
+                  Create an account for future orders
                 </p>
                 <p className="text-muted-foreground text-xs">
                   Save your details, track shipments, and get exclusive deals — it only takes a minute.

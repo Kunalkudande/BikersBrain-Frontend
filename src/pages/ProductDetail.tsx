@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from "react";
-import { useParams, Link, useNavigate } from "react-router-dom";
+import {startingVariant} from "@/lib/catalogPrice";
+import { useSearchParams,useParams, Link, useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
 import { Star, Heart, ShoppingCart, Truck, Shield, RotateCcw, Minus, Plus, ChevronLeft, ChevronRight, Check, MessageCircle, Package } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -26,6 +27,8 @@ interface ProductImage {
 }
 
 interface Variant {
+  options?:{name:string;value:string}[];
+  imageIndex?:number|null;
   id: string;
   size: string;
   color: string;
@@ -54,6 +57,11 @@ interface Specification {
 }
 
 interface Product {
+  unit?:string;
+  fitment?:import("./admin/CatalogTools").Fitment;
+  seoTitle?:string;
+  seoDescription?:string;
+  keywords?:string;
   id: string;
   name: string;
   slug: string;
@@ -84,6 +92,8 @@ interface RelatedProduct {
 }
 
 export default function ProductDetail() {
+  const [params]=useSearchParams();
+  const requestedSize=params.get("size")||"";
   const { slug } = useParams<{ slug: string }>();
   const initialData = useStorefrontData();
   const navigate = useNavigate();
@@ -95,7 +105,7 @@ export default function ProductDetail() {
   const [related, setRelated] = useState<RelatedProduct[]>([]);
   const [isLoading, setIsLoading] = useState(!initialData);
   const [selectedImage, setSelectedImage] = useState(0);
-  const [selectedVariant, setSelectedVariant] = useState<Variant | null>(initialData?.product?.variants?.find((v: Variant) => v.stock > 0) || initialData?.product?.variants?.[0] || null);
+  const [selectedVariant, setSelectedVariant] = useState<Variant | null>(()=>startingVariant<Variant>(initialData?.product?.variants,requestedSize));
   const [quantity, setQuantity] = useState(1);
   const [isAdding, setIsAdding] = useState(false);
   const [bulkModalOpen, setBulkModalOpen] = useState(false);
@@ -125,7 +135,7 @@ export default function ProductDetail() {
     if (!slug) return;
     if (initialData?.product) {
       setProduct(initialData.product);
-      setSelectedVariant(initialData.product.variants.find((v: Variant) => v.stock > 0) || initialData.product.variants[0] || null);
+      setSelectedVariant(startingVariant<Variant>(initialData.product.variants,requestedSize));
       setSelectedImage(0);
       setIsLoading(false);
       return;
@@ -139,14 +149,12 @@ export default function ProductDetail() {
       if (active && res.success) {
         const p = res.data as Product;
         setProduct(p);
-        if (p.variants.length > 0) {
-          setSelectedVariant(p.variants.find(v => v.stock > 0) || p.variants[0]);
-        }
+        setSelectedVariant(startingVariant(p.variants,requestedSize));
       }
     }).catch(() => {}).finally(() => { if (active) setIsLoading(false); });
 
     return () => { active = false; };
-  }, [slug]);
+  }, [slug,requestedSize]);
 
   useEffect(() => {
     if (!slug) return;
@@ -211,7 +219,7 @@ export default function ProductDetail() {
   const handleWhatsApp = () => {
     if (!product) return;
     const phone = import.meta.env.VITE_WHATSAPP_NUMBER || "";
-    const variant = selectedVariant ? ` (${selectedVariant.color}, ${selectedVariant.size})` : "";
+    const variant = selectedVariant?.options?.length?" ("+selectedVariant.color+")":selectedVariant ? ` (${selectedVariant.color}, ${selectedVariant.size})` : "";
     const price = currentPrice ? `₹${currentPrice.toLocaleString("en-IN")}` : "";
     const message = `Hi! I'm interested in buying:\n*${product.name}*${variant}\nQty: ${quantity}\nPrice: ${price}\n\nhttps://${window.location.host}/products/${product.slug}`;
     window.open(`https://wa.me/${phone}?text=${encodeURIComponent(message)}`, "_blank");
@@ -225,8 +233,13 @@ export default function ProductDetail() {
     : 0;
   const maxStock = selectedVariant ? selectedVariant.stock : (product?.stock || 0);
   const discount = product?.discountPrice
-    ? Math.round(((product.price - product.discountPrice) / product.price) * 100)
+    ? Math.round(((originalPrice-currentPrice)/originalPrice)*100)
     : 0;
+
+  useEffect(()=>{
+    setSelectedImage(selectedVariant?.imageIndex??0);
+    setQuantity(1);
+  },[selectedVariant?.id,product?.id]);
 
   if (isLoading) {
     return (
@@ -262,18 +275,19 @@ export default function ProductDetail() {
     );
   }
 
+  const customOptions=product.variants.some(v=>v.options?.length);
   const uniqueSizes = [...new Set(product.variants.map(v => v.size))];
   const uniqueColors = [...new Set(product.variants.map(v => v.color))];
 
   return (
     <div className="min-h-screen bg-background">
       <SEO
-        title={`${product.name} — ${product.brand} | Buy Online`}
-        description={`Buy ${product.name} by ${product.brand}. ${product.description?.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").slice(0, 120)}`.slice(0, 165)}
+        title={product.seoTitle||`${product.name} — ${product.brand} | Buy Online`}
+        description={product.seoDescription||`Buy ${product.name} by ${product.brand}. ${product.description?.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").slice(0, 120)}`.slice(0, 165)}
         canonical={`/products/${product.slug}`}
         ogType="product"
         ogImage={product.images?.[0]?.imageUrl}
-        keywords={`buy ${product.name}, ${product.brand} ${product.category.replace(/_/g, " ")}, ${product.name} price India, genuine ${product.category.replace(/_/g, " ")}`}
+        keywords={product.keywords||`buy ${product.name}, ${product.brand} ${product.category.replace(/_/g, " ")}, ${product.name} price India, genuine ${product.category.replace(/_/g, " ")}`}
         jsonLd={[
           productJsonLd(product),
           breadcrumbJsonLd([
@@ -302,7 +316,7 @@ export default function ProductDetail() {
         </div>
 
         <div className="container mx-auto px-4 pb-16">
-          <div className="grid md:grid-cols-2 gap-8 lg:gap-12">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-8 lg:gap-12 [&>*]:min-w-0 [overflow-wrap:anywhere]">
             {/* Images + Zoom side panel */}
             <div className="relative">
               <div className="relative mb-4 group">
@@ -380,7 +394,7 @@ export default function ProductDetail() {
                 <div className="flex gap-2 overflow-x-auto">
                   {product.images.map((img, i) => (
                     <button
-                      key={img.id}
+                      key={img.id} aria-label={"View image "+(i+1)}
                       onClick={() => setSelectedImage(i)}
                       className={`flex-shrink-0 w-16 h-16 rounded-md overflow-hidden border-2 transition-colors ${
                         i === selectedImage ? "border-primary" : "border-transparent"
@@ -424,23 +438,27 @@ export default function ProductDetail() {
               <Separator className="mb-6" />
 
               {/* Variants - Size */}
-              {uniqueSizes.length > 0 && (
+              {product.unit&&<p className="mb-3 text-sm">Sold by {product.unit}</p>}
+              {product.fitment==="Universal"?<p className="mb-3">Universal fit</p>:product.fitment?.length?<details className="mb-4"><summary className="cursor-pointer">Compatible vehicles</summary>{product.fitment.map((v,i)=><p key={i}>{v.type} · {v.make} {v.model} {v.from||v.to?[v.from||"Earlier",v.to||"onwards"].join(" – "):""}</p>)}</details>:null}
+              {customOptions&&<label className="block mb-4 text-sm font-semibold">Choose an option
+              <select className="mt-2 w-full p-3 rounded-lg bg-secondary" value={selectedVariant?.id||""} onChange={e=>setSelectedVariant(product.variants.find(v=>v.id===e.target.value)||null)}>
+              {product.variants.map(v=><option key={v.id} value={v.id} disabled={!v.stock}>{v.options?.length?"":v.size+" / "}{v.color} · ₹{Number(product.discountPrice||product.price)+Number(v.additionalPrice||0)}{v.stock?"":" · Sold out"}</option>)}
+              </select></label>}
+              {!customOptions&&uniqueSizes.length > 0 && (
                 <div className="mb-4">
                   <label className="text-sm font-semibold font-barlow-condensed uppercase tracking-wider mb-2 block">
                     Size: {selectedVariant?.size}
                   </label>
                   <div className="flex flex-wrap gap-2">
                     {uniqueSizes.map((size) => {
-                      const v = product.variants.find(vr => vr.size === size && vr.color === (selectedVariant?.color || uniqueColors[0]));
+                      const candidates=product.variants.filter(v=>v.stock>0&&v.size===size);
+                      const v=candidates.find(v=>v.color===selectedVariant?.color)??startingVariant(candidates);
                       const outOfStock = v ? v.stock === 0 : true;
                       return (
                         <button
                           key={size}
                           disabled={outOfStock}
-                          onClick={() => {
-                            const variant = product.variants.find(vr => vr.size === size && vr.color === (selectedVariant?.color || uniqueColors[0]));
-                            if (variant) setSelectedVariant(variant);
-                          }}
+                          aria-pressed={selectedVariant?.size===size} onClick={()=>{if(v)setSelectedVariant(v)}}
                           className={`px-4 py-2 rounded-md border text-sm font-medium transition-colors ${
                             selectedVariant?.size === size
                               ? "border-primary bg-primary text-primary-foreground"
@@ -458,7 +476,7 @@ export default function ProductDetail() {
               )}
 
               {/* Variants - Color */}
-              {uniqueColors.length > 0 && (
+              {!customOptions&&uniqueColors.length > 0 && (
                 <div className="mb-6">
                   <label className="text-sm font-semibold font-barlow-condensed uppercase tracking-wider mb-2 block">
                     Color: {selectedVariant?.color}
@@ -467,11 +485,13 @@ export default function ProductDetail() {
                     {uniqueColors.map((color) => (
                       <button
                         key={color}
+                        aria-pressed={selectedVariant?.color===color}
+                        disabled={!product.variants.some(v=>v.stock>0&&v.color===color&&v.size===selectedVariant?.size)}
                         onClick={() => {
                           const variant = product.variants.find(vr => vr.color === color && vr.size === (selectedVariant?.size || uniqueSizes[0]));
                           if (variant) setSelectedVariant(variant);
                         }}
-                        className={`px-4 py-2 rounded-md border text-sm font-medium transition-colors ${
+                        className={`disabled:opacity-40 disabled:line-through px-4 py-2 rounded-md border text-sm font-medium transition-colors ${
                           selectedVariant?.color === color
                             ? "border-primary bg-primary/10 text-primary"
                             : "border-border hover:border-primary"
@@ -485,17 +505,17 @@ export default function ProductDetail() {
               )}
 
               {/* Quantity + Add to Cart */}
-              <div className="flex items-center gap-4 mb-6">
+              <div className="flex items-center gap-2 lg:gap-4 mb-6">
                 <div className="flex items-center border border-border rounded-md">
                   <button
-                    onClick={() => setQuantity(Math.max(1, quantity - 1))}
+                    aria-label="Decrease quantity" onClick={() => setQuantity(Math.max(1, quantity - 1))}
                     className="p-2 hover:bg-secondary transition-colors"
                   >
                     <Minus className="h-4 w-4" />
                   </button>
-                  <span className="w-12 text-center font-semibold">{quantity}</span>
+                  <span className="w-8 sm:w-12 text-center font-semibold">{quantity}</span>
                   <button
-                    onClick={() => setQuantity(Math.min(maxStock, quantity + 1))}
+                    aria-label="Increase quantity" disabled={maxStock<=quantity||quantity>=10} onClick={() => setQuantity(Math.min(10,maxStock, quantity + 1))}
                     className="p-2 hover:bg-secondary transition-colors"
                   >
                     <Plus className="h-4 w-4" />
@@ -503,7 +523,7 @@ export default function ProductDetail() {
                 </div>
                 <Button
                   size="lg"
-                  className="flex-1 font-barlow-condensed font-semibold tracking-wider uppercase gap-2"
+                  className="flex-1 px-2 lg:px-6 font-barlow-condensed font-semibold tracking-wider uppercase gap-2"
                   disabled={maxStock === 0 || isAdding}
                   onClick={handleAddToCart}
                 >
@@ -513,7 +533,7 @@ export default function ProductDetail() {
                 <Button
                   size="lg"
                   variant="outline"
-                  className={`px-3 ${product && isWishlisted(product.id) ? "bg-primary text-primary-foreground hover:bg-primary/90" : ""}`}
+                  aria-label="Wishlist product" aria-pressed={isWishlisted(product.id)} className={`px-3 ${product && isWishlisted(product.id) ? "bg-primary text-primary-foreground hover:bg-primary/90" : ""}`}
                   onClick={() => {
                     if (!product) return;
                     toggleWishlist(product.id, {
@@ -535,11 +555,11 @@ export default function ProductDetail() {
               </div>
 
               {/* Buy Now + Buy from WhatsApp */}
-              <div className="flex gap-3 mb-6">
+              <div className="flex gap-2 mb-6 max-[359px]:[&>button]:tracking-normal max-[359px]:[&>button]:text-xs">
                 <Button
                   size="lg"
                   variant="secondary"
-                  className="flex-1 font-barlow-condensed font-semibold tracking-wider uppercase"
+                  className="flex-1 px-2 lg:px-6 font-barlow-condensed font-semibold tracking-wider uppercase"
                   disabled={maxStock === 0 || isAdding}
                   onClick={handleBuyNow}
                 >
@@ -547,7 +567,7 @@ export default function ProductDetail() {
                 </Button>
                 <Button
                   size="lg"
-                  className="flex-1 font-barlow-condensed font-semibold tracking-wider uppercase gap-2 bg-[#25D366] hover:bg-[#1ebe5d] text-white border-0"
+                  className="flex-1 px-2 lg:px-6 font-barlow-condensed font-semibold tracking-wider uppercase gap-2 bg-[#25D366] hover:bg-[#1ebe5d] text-white border-0"
                   disabled={maxStock === 0}
                   onClick={handleWhatsApp}
                 >
@@ -581,10 +601,10 @@ export default function ProductDetail() {
               )}
 
               {/* Trust badges */}
-              <div className="grid grid-cols-3 gap-3 p-4 bg-secondary/50 rounded-lg">
+              <div className="grid grid-cols-3 gap-2 p-3 lg:p-4 max-lg:[&>div]:flex-col max-lg:[&>div]:text-center bg-secondary/50 rounded-lg">
                 <div className="flex items-center gap-2 text-xs">
                   <Truck className="h-4 w-4 text-primary flex-shrink-0" />
-                  <span>Free Shipping<br />Over ₹2,999</span>
+                  <span>Free Shipping<br />₹2,999+</span>
                 </div>
                 <div className="flex items-center gap-2 text-xs">
                   <Shield className="h-4 w-4 text-primary flex-shrink-0" />
@@ -600,10 +620,10 @@ export default function ProductDetail() {
 
           {/* Tabs: Description, Specs, Reviews */}
           <Tabs defaultValue="description" className="mt-12">
-            <TabsList className="bg-secondary/50 w-full justify-center h-auto p-1">
-              <TabsTrigger value="description" className="font-barlow-condensed font-semibold uppercase tracking-wider text-base md:text-lg px-6 py-3">Description</TabsTrigger>
-              <TabsTrigger value="specifications" className="font-barlow-condensed font-semibold uppercase tracking-wider text-base md:text-lg px-6 py-3">Specifications</TabsTrigger>
-              <TabsTrigger value="reviews" className="font-barlow-condensed font-semibold uppercase tracking-wider text-base md:text-lg px-6 py-3">
+            <TabsList className="bg-secondary/50 grid grid-cols-[1fr_1.2fr_1fr] w-full h-auto p-1">
+              <TabsTrigger value="description" className="font-barlow-condensed font-semibold uppercase tracking-normal md:tracking-wider text-xs sm:text-base md:text-lg px-0 py-3">Description</TabsTrigger>
+              <TabsTrigger value="specifications" className="font-barlow-condensed font-semibold uppercase tracking-normal md:tracking-wider text-xs sm:text-base md:text-lg px-0 py-3">Specifications</TabsTrigger>
+              <TabsTrigger value="reviews" className="font-barlow-condensed font-semibold uppercase tracking-normal md:tracking-wider text-xs sm:text-base md:text-lg px-0 py-3">
                 Reviews ({product.totalReviews})
               </TabsTrigger>
             </TabsList>
@@ -649,7 +669,7 @@ export default function ProductDetail() {
 
             <TabsContent forceMount value="reviews" className="mt-6 data-[state=inactive]:hidden">
               {product.reviews.length === 0 ? (
-                <p className="text-muted-foreground text-center py-10">No reviews yet. Be the first to review!</p>
+                <p className="text-muted-foreground text-center py-10">No reviews yet.</p>
               ) : (
                 <div className="space-y-4">
                   {product.reviews.map((review) => (

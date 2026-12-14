@@ -1,5 +1,5 @@
 import { createContext, useContext, useState, useEffect, useCallback, type ReactNode } from "react";
-import { authApi } from "@/lib/api";
+import { ApiError, authApi } from "@/lib/api";
 
 interface User {
   id: string;
@@ -27,20 +27,28 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
+  const [problem, setProblem] = useState("");
   const refreshUser = useCallback(async () => {
+    const token = localStorage.getItem("accessToken");
     try {
-      const token = localStorage.getItem("accessToken");
       if (!token) {
+        setProblem("");
         setUser(null);
         return;
       }
       const res = await authApi.getMe();
       if (res.success && res.data) {
+        setProblem("");
         setUser(res.data as User);
       }
-    } catch {
-      setUser(null);
-      localStorage.removeItem("accessToken");
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        if (localStorage.getItem("accessToken") === token) {
+          localStorage.removeItem("accessToken");
+          setUser(null);
+          setProblem("");
+        }
+      } else setProblem(err instanceof Error ? err.message : "Could not verify your session.");
     }
   }, []);
 
@@ -69,9 +77,32 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // ignore
     }
     localStorage.removeItem("accessToken");
+    sessionStorage.removeItem("lastReceipt");
+    setProblem("");
     setUser(null);
   };
 
+  if (problem && !user)
+    return (
+      <main className="grid min-h-screen place-content-center p-6 text-center">
+        <h1 className="font-oswald text-2xl">Unable to load your account</h1>
+        <p role="alert" className="my-4 text-muted-foreground">
+          {problem}
+        </p>
+        <button className="bg-primary text-white rounded-md py-2" onClick={() => void refreshUser()}>
+          Retry
+        </button>
+        <button
+          className="mt-4"
+          onClick={() => {
+            setProblem("");
+            void logout();
+          }}
+        >
+          Sign out
+        </button>
+      </main>
+    );
   return (
     <AuthContext.Provider
       value={{

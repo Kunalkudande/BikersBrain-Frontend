@@ -15,6 +15,7 @@ const fmt = (n: number) =>
 export default function AdminCustomers() {
   const [customers, setCustomers] = useState<any[]>([]);
   const [pagination, setPagination] = useState<any>(null);
+  const [loadError,setLoadError]=useState("");
   const [loading, setLoading] = useState(true);
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState("");
@@ -23,7 +24,7 @@ export default function AdminCustomers() {
   const timer = useRef<ReturnType<typeof setTimeout>>();
 
   const fetchCustomers = async (pg = page, q = search) => {
-    setLoading(true);
+    setLoading(true);setLoadError('');
     try {
       const params: Record<string, string | number | undefined> = { page: pg, limit: 20 };
       if (q) params.search = q;
@@ -31,8 +32,8 @@ export default function AdminCustomers() {
       const d = (res as any).data;
       setCustomers(d.items || d.customers || []);
       setPagination({ total: d.total, totalPages: d.totalPages, hasNext: d.hasNext, hasPrev: d.hasPrev });
-    } catch {
-      setCustomers([]);
+    } catch(error) {
+      setLoadError(error instanceof Error?error.message:"Request failed");
     } finally {
       setLoading(false);
     }
@@ -82,12 +83,13 @@ export default function AdminCustomers() {
 
       {/* Table */}
       <div className="bg-white/[0.03] rounded-2xl border border-white/[0.07] overflow-hidden">
-        {loading ? (
+        {loadError&&<p role="alert" className="text-amber-400 p-3">{loadError} Showing last available results. <button className="underline" onClick={()=>fetchCustomers(page, search)}>Retry</button></p>}
+      {loading ? (
           <div className="p-16 flex flex-col items-center text-white/30">
             <RefreshCw size={26} className="animate-spin mb-3" />
             <p className="text-sm">Loading customers...</p>
           </div>
-        ) : customers.length === 0 ? (
+        ) : loadError&&!customers.length ? null : customers.length === 0 ? (
           <div className="p-16 text-center">
             <Users size={32} className="mx-auto text-white/15 mb-3" />
             <p className="text-sm text-white/30">

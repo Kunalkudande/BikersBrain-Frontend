@@ -1,0 +1,16 @@
+.offer-art { container-type: inline-size; }
+@container (min-width: 640px) {
+  .offer-art .offer-caption { display: none; }
+  .offer-art .offer-copy {
+    grid-area: 1 / 1;
+    align-self: stretch;
+    padding: 2rem 42% 2rem 8%;
+    background: linear-gradient(90deg, rgb(0 0 0 / .86), rgb(0 0 0 / .55) 44%, transparent);
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: flex-start;
+  }
+  .offer-copy :is(h1,h2) { font-size: clamp(2rem, 4cqw, 4rem); }
+  .offer-copy p { font-size: clamp(.9rem, 1.3cqw, 1.25rem); }
+}

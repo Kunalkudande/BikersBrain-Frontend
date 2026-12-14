@@ -1,5 +1,8 @@
 import { getAnalyticsSessionId, campaignParams } from './visitorSession';
-const API_BASE = `${import.meta.env.VITE_API_URL ?? ''}/api`;
+// Keep local refresh cookies on the same site when opening Vite by its loopback IP.
+const apiOrigin=import.meta.env.VITE_API_URL??"";
+const API_BASE=(import.meta.env.DEV&&typeof window!=="undefined"&&window.location.hostname==="127.0.0.1"
+  ?apiOrigin.replace(/^http:\/\/localhost(?=:|$)/,"http://127.0.0.1"):apiOrigin)+"/api";
 
 interface ApiResponse<T = unknown> {
   success: boolean;
@@ -29,22 +32,30 @@ async function getAccessToken(): Promise<string | null> {
   return localStorage.getItem('accessToken');
 }
 
-async function refreshAccessToken(): Promise<string | null> {
-  try {
+let refreshing:Promise<string|null>|undefined;
+function refreshAccessToken(){
+  return refreshing??=refreshTokenOnce().finally(()=>{refreshing=undefined});
+}
+async function refreshTokenOnce(): Promise<string | null> {
+    const previous=localStorage.getItem("accessToken");
     const res = await fetch(`${API_BASE}/auth/refresh-token`, {
       method: 'POST',
       credentials: 'include',
     });
-    if (!res.ok) return null;
+    if (res.status===401||res.status===403) return null;
+    if (!res.ok) throw responseError(res);
+    if(previous!==localStorage.getItem("accessToken"))return null;
     const data = await res.json();
     if (data.success && data.data?.accessToken) {
       localStorage.setItem('accessToken', data.data.accessToken);
       return data.data.accessToken;
     }
     return null;
-  } catch {
-    return null;
-  }
+}
+
+function responseError(res:Response){
+ const seconds=Number(res.headers.get("Retry-After"));
+ return new ApiError(res.status===429?"Too many requests. Please retry "+(seconds>0?"in "+seconds+" seconds.":"shortly."):"The service is temporarily unavailable. Please retry.",res.status);
 }
 
 async function request<T>(
@@ -68,8 +79,9 @@ async function request<T>(
   });
 
   // Token expired — try refresh
-  if (res.status === 401 && token) {
-    const newToken = await refreshAccessToken();
+  if (res.status === 401 && token && !endpoint.startsWith("/auth/login")) {
+    const latest=await getAccessToken();
+    const newToken = latest===token?await refreshAccessToken():latest;
     if (newToken) {
       headers['Authorization'] = `Bearer ${newToken}`;
       res = await fetch(`${API_BASE}${endpoint}`, {
@@ -80,6 +92,7 @@ async function request<T>(
     }
   }
 
+  if(res.status===429)throw responseError(res);
   const data = await res.json();
 
   if (!res.ok) {
@@ -197,11 +210,18 @@ export const cartApi = {
 };
 
 /* ─── Orders ─── */
+export interface Quote {
+ quoteId:string;subtotal:number;discount:number;shippingCharge:number;total:number;
+ items:{productId:string;variantId:string|null;price:number;subtotal:number}[];
+}
 export const ordersApi = {
-  create: (body: { addressId: string; paymentMethod: string; couponCode?: string; notes?: string }) =>
+  quote:(items:{productId:string;variantId?:string;quantity:number}[],couponCode?:string)=>request<Quote>('/orders/quote',{method:'POST',body:JSON.stringify({items,couponCode})}),
+  receipt:(checkoutKey:string)=>request<{orderNumber:string;total:number|string}>('/orders/receipt',{method:'POST',body:JSON.stringify({checkoutKey})}),
+  create: (body: { quoteId:string;checkoutKey:string;addressId: string; paymentMethod: string; couponCode?: string; notes?: string }) =>
     request('/orders', { method: 'POST', body: JSON.stringify({ ...body, analyticsSessionId: getAnalyticsSessionId() }) }),
 
   createGuest: (body: {
+    quoteId:string;checkoutKey:string;
     contact: { name: string; email: string; phone: string };
     address: { addressLine1: string; addressLine2?: string; city: string; state: string; pincode: string };
     items: { productId: string; variantId?: string; quantity: number }[];
@@ -277,6 +297,7 @@ export const userApi = {
   updateAddress: (id: string, body: Record<string, unknown>) =>
     request(`/users/addresses/${id}`, { method: 'PUT', body: JSON.stringify(body) }),
 
+  defaultAddress: (id:string)=>request(`/users/addresses/${id}/default`,{method:"PATCH"}),
   deleteAddress: (id: string) =>
     request(`/users/addresses/${id}`, { method: 'DELETE' }),
 
@@ -334,6 +355,7 @@ export const settingsApi = {
 };
 
 export interface PublicCoupon {
+  maxDiscount?:number|null;
   code: string;
   discountType: 'PERCENTAGE' | 'FIXED';
   discountValue: number;
@@ -386,6 +408,8 @@ export const adminApi = {
     return request(`/admin/orders${qs}`);
   },
 
+  restockReturn:(id:string)=>request('/admin/orders/'+id+'/restock',{method:'POST'}),
+  confirmRefund:(id:string,reference:string)=>request('/admin/orders/'+id+'/refund',{method:'POST',body:JSON.stringify({reference})}),
   updateOrderStatus: (id: string, orderStatus: string, trackingNumber?: string) =>
     request(`/admin/orders/${id}/status`, {
       method: 'PUT',
@@ -448,8 +472,10 @@ export const adminApi = {
   setPrimaryImage: (id: string, imageId: string) =>
     request(`/products/${id}/images/${imageId}/primary`, { method: 'PUT' }),
 
-  autofill: (productName: string, category?: string) =>
-    request('/products/autofill', { method: 'POST', body: JSON.stringify({ productName, category }) }),
+  catalogBrands: () => request<string[]>('/products/brands'),
+  saveTemplate: (category:string, fields:string[]) => request('/products/admin/templates/'+encodeURIComponent(category),{method:'PUT',body:JSON.stringify({fields})}),
+  autofill: (productName: string, category?: string, images:string[] = []) =>
+    request('/products/autofill', { method: 'POST', body: JSON.stringify({ productName, category, images }) }),
 
   // Categories (dynamic DB-driven)
   getCategories: () => request('/admin/categories'),
@@ -457,6 +483,7 @@ export const adminApi = {
     request('/admin/categories', { method: 'POST', body: JSON.stringify(body) }),
   updateCategory: (id: string, body: Record<string, unknown>) =>
     request(`/admin/categories/${id}`, { method: 'PUT', body: JSON.stringify(body) }),
+  mergeCategories: (id:string,targetId:string)=>request('/admin/categories/'+encodeURIComponent(id)+'/merge',{method:'POST',body:JSON.stringify({targetId})}),
   deleteCategory: (id: string) =>
     request(`/admin/categories/${id}`, { method: 'DELETE' }),
   reorderCategories: (items: { id: string; sortOrder?: number; groupSortOrder?: number }[]) =>

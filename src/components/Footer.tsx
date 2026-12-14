@@ -47,7 +47,7 @@ const USEFUL_LINKS = [
   { label: "Terms & Conditions", href: "/terms" },
   { label: "Return & Refund Policy", href: "/return-policy" },
   { label: "Privacy Policy", href: "/privacy-policy" },
-  { label: "FAQ", href: "/contact" },
+  { label: "FAQ", href: "/contact#faq" },
 ];
 
 const CUSTOMER_CARE = [

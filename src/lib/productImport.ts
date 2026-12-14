@@ -1,4 +1,4 @@
-export const IMPORT_HEADERS = ['name', 'brand', 'category', 'description', 'price', 'stock', 'sku', 'discountPrice', 'lowStockThreshold', 'isActive', 'imageUrls', 'details'];
+export const IMPORT_HEADERS = ['name', 'brand', 'category', 'description', 'price', 'stock', 'sku', 'discountPrice', 'lowStockThreshold', 'isActive', 'imageUrls', 'details', 'unit', 'barcode', 'fitment', 'seoTitle', 'seoDescription', 'keywords'];
 export interface ImportRow { row: number; values: Record<string, string>; }
 
 /** RFC 4180-style CSV, including multiline descriptions and escaped quotes. */
@@ -30,7 +30,16 @@ export function parseCsv(text: string): string[][] {
 
 export function importRows(matrix: unknown[][]): ImportRow[] {
   if (!matrix.length) throw new Error('The file is empty.');
-  const headers = matrix[0].map(cell => String(cell ?? '').trim());
+  const aliases=new Map<string,string>([
+    ['productname','name'],['itemname','name'],['mrp','price'],['sellingprice','discountPrice'],
+    ['quantity','stock'],['qty','stock'],['ean','barcode'],['upc','barcode'],['uom','unit'],
+    ['partnumber','sku'],['manufacturer','brand'],['productdescription','description']
+  ]);
+  for(const field of IMPORT_HEADERS)aliases.set(field.toLowerCase(),field);
+  const headers=matrix[0].map(cell=>{
+    const name=String(cell??'').trim();
+    return aliases.get(name.toLowerCase().replace(/[ _-]/g,''))||name;
+  });
   if (new Set(headers).size !== headers.length) throw new Error('Column names must be unique.');
   if (headers.some(header => !IMPORT_HEADERS.includes(header))) throw new Error('Unknown or blank column name. Start with the template.');
   for (const required of ['name', 'brand', 'category', 'description', 'price', 'stock']) if (!headers.includes(required)) throw new Error(`Missing required column: ${required}`);

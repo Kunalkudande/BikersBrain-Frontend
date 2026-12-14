@@ -49,6 +49,7 @@ interface TrackedOrder {
   orderNumber: string;
   orderStatus: string;
   paymentStatus: string;
+  refundStatus?:string;
   paymentMethod: string;
   subtotal: number;
   discount: number;
@@ -315,9 +316,7 @@ export default function TrackOrder() {
                       Order {order.orderStatus === "CANCELLED" ? "Cancelled" : "Returned"}
                     </p>
                     <p className="text-sm text-muted-foreground">
-                      {order.orderStatus === "CANCELLED"
-                        ? "This order has been cancelled. If payment was made, a refund will be processed within 5–7 business days."
-                        : "This order has been returned. Refund will be processed within 5–7 business days."}
+                      {order.refundStatus==="PROCESSING"?"Refund pending. We will update this page once settlement is confirmed.":order.paymentStatus==="REFUNDED"?"Refund completed.":"No payment has been collected."}
                     </p>
                   </div>
                 </div>
@@ -343,7 +342,7 @@ export default function TrackOrder() {
                       <div className="flex-1 min-w-0">
                         <p className="font-medium text-foreground text-sm line-clamp-2">{item.productName}</p>
                         <p className="text-xs text-muted-foreground mt-0.5">
-                          Size: {item.size} &bull; Color: {item.color} &bull; Qty: {item.quantity}
+                          {item.size==="FREE_SIZE"?item.color:"Size: "+item.size+" · Color: "+item.color} &bull; Qty: {item.quantity}
                         </p>
                       </div>
                       <div className="text-right flex-shrink-0">

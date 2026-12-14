@@ -12,7 +12,7 @@ function couponOffer(coupon: PublicCoupon): HeaderOffer {
     ? `${coupon.discountValue}% off`
     : `${rupees(coupon.discountValue)} off`;
   const minimum = coupon.minPurchase > 0 ? ` on orders of ${rupees(coupon.minPurchase)}+` : "";
-  return { text: `Use ${coupon.code} for ${saving}${minimum}`, href: "/products", active: true };
+  return { text: `Use ${coupon.code} for ${saving}${coupon.maxDiscount ? " up to "+rupees(coupon.maxDiscount) : ""}${minimum}`, href: "/products", active: true };
 }
 
 export default function HeaderOffers() {

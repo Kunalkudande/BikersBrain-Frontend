@@ -1,3 +1,5 @@
+import {Barcode, QuickEdit, action} from "./CatalogTools";
+import {Drafts} from "./ListingDrafts";
 import { useState, useRef, useEffect, useCallback } from "react";
 import { useSearchParams, useNavigate } from "react-router-dom";
 import { useToast } from "@/hooks/use-toast";
@@ -54,6 +56,8 @@ export default function AdminProducts() {
   const [pagination, setPagination] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [page, setPage] = useState(1);
+  const [quick,setQuick]=useState<any>(null);
+  const [scan,setScan]=useState("");
   const [search, setSearch] = useState("");
   const [deleteTarget, setDeleteTarget] = useState<{ id: string; name: string } | null>(null);
   const [deleting, setDeleting] = useState(false);
@@ -105,7 +109,8 @@ export default function AdminProducts() {
       await adminApi.deleteProduct(deleteTarget.id);
       toast({ title: "Product deleted", description: deleteTarget.name });
       setDeleteTarget(null);
-      fetchProducts(page, debouncedSearch, lowOnly);
+      if (page > 1 && products.length === 1) setPage(page - 1);
+      else await fetchProducts(page, debouncedSearch, lowOnly);
     } catch (e: any) {
       toast({ title: "Delete failed", description: e.message, variant: "destructive" });
     } finally {
@@ -137,7 +142,7 @@ export default function AdminProducts() {
   };
 
   return (
-    <div className="p-6 lg:p-8 space-y-6">
+    <div className="p-3 sm:p-6 lg:p-8 space-y-6">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
@@ -164,24 +169,35 @@ export default function AdminProducts() {
       </div>
       {loadError && <p role="alert" className="text-sm text-red-400">{loadError}</p>}
 
+      <Drafts/>
+      {quick&&<QuickEdit product={quick} onClose={()=>setQuick(null)} onSaved={()=>{setQuick(null);fetchProducts(page,debouncedSearch,lowOnly)}}/>}
+      {scan&&scan===debouncedSearch&&!loading&&!products.length&&<button className={action} onClick={()=>navigate("/admin/products/new?barcode="+encodeURIComponent(scan))}>Create product with barcode {scan}</button>}
       {/* Search + Refresh */}
-      <div className="flex gap-3">
-        <div className="relative flex-1 max-w-sm">
+      <div className="flex flex-wrap gap-3">
+        <div className="relative basis-full sm:flex-1 max-w-sm">
           <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-white/30" />
           <input
             type="text"
-            placeholder="Search products..."
+            placeholder="Search products..." title="Search by name, brand, SKU or barcode"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             className="w-full pl-10 pr-4 py-2.5 bg-white/[0.04] border border-white/[0.08] rounded-xl text-sm text-white placeholder:text-white/25 focus:outline-none focus:ring-2 focus:ring-orange-500/30 focus:border-orange-500/50 transition"
           />
         </div>
+        <Barcode onRead={async code=>{
+          setSearchParams({});setScan(code);setSearch(code);
+          try{
+            const result=await adminApi.getProducts({page:1,limit:15,search:code});
+            const match=(result.data as any).items.find((p:any)=>p.barcode===code||p.sku===code);
+            if(match)setQuick(match);
+          }catch{toast({title:"Search failed",variant:"destructive"})}
+        }}/>
         <button
-          onClick={() => fetchProducts(page, debouncedSearch, lowOnly)}
+          aria-label="Refresh products" onClick={() => fetchProducts(page, debouncedSearch, lowOnly)}
           className="flex items-center gap-2 px-4 py-2.5 bg-white/[0.03] border border-white/[0.07] rounded-xl text-sm font-medium text-white/40 hover:bg-white/5 hover:text-white/60 transition"
         >
           <RefreshCw size={15} className={loading ? "animate-spin" : ""} />
-          <span className="hidden sm:inline">Refresh</span>
+          <span>Refresh</span>
         </button>
       </div>
 
@@ -212,8 +228,8 @@ export default function AdminProducts() {
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full">
-              <thead>
+            <table className="w-full max-xl:block">
+              <thead className="max-xl:hidden">
                 <tr className="bg-white/[0.03] border-b border-white/[0.07]">
                   {["Product", "Category", "Price", "Stock", "Status", "Actions"].map((h, i) => (
                     <th
@@ -228,13 +244,13 @@ export default function AdminProducts() {
                   ))}
                 </tr>
               </thead>
-              <tbody className="divide-y divide-white/[0.04]">
+              <tbody className="max-xl:block divide-y divide-white/[0.04]">
                 {products.map((p) => {
                   const imgUrl = getImage(p);
                   const inventoryStock = p.inventoryStock ?? p.stock;
                   const isLow = p.inventoryStatus === "low" || (!p.inventoryStatus && inventoryStock <= (p.lowStockThreshold ?? 5));
                   return (
-                    <tr key={p.id} className="hover:bg-white/[0.02] transition group">
+                    <tr key={p.id} className="max-xl:grid max-xl:grid-cols-3 max-xl:p-3 max-xl:gap-y-3 max-xl:items-start max-xl:[&>td]:p-0 max-xl:[&>td]:min-w-0 max-xl:[&>td:nth-child(-n+2)]:col-span-3 max-xl:[&>td:last-child]:col-span-3 max-xl:[&>td:last-child>div]:justify-between max-xl:[&>td:last-child_button]:min-h-10 max-xl:[&>td:last-child_button]:min-w-10 max-xl:[&>td:last-child_button]:text-white/80 hover:bg-white/[0.02] transition group">
                       {/* Product */}
                       <td className="pl-5 pr-4 py-3.5">
                         <div className="flex items-center gap-3.5">
@@ -248,18 +264,18 @@ export default function AdminProducts() {
                             )}
                           </div>
                           <div className="min-w-0">
-                            <p className="font-semibold text-sm text-white truncate max-w-[180px] group-hover:text-orange-400 transition">
+                            <p className="font-semibold text-sm text-white break-words xl:truncate xl:max-w-[180px] group-hover:text-orange-400 transition">
                               {p.name}
                             </p>
-                            <p className="text-[11px] text-white/30 mt-0.5">{p.brand}</p>
+                            <p className="text-[11px] text-white/60 mt-0.5">{p.brand}</p>
                           </div>
                         </div>
                       </td>
                       {/* Category */}
                       <td className="px-4 py-3.5">
                         <div className="flex items-center gap-2">
-                          <span className="inline-flex items-center px-2.5 py-1 rounded-lg bg-white/[0.05] text-xs font-medium text-white/50">
-                            {CATEGORY_LABELS[p.category] || p.category}
+                          <span className="inline-flex items-center px-2.5 py-1 rounded-lg bg-white/[0.05] text-xs font-medium text-white/70 break-all">
+                            {CATEGORY_LABELS[p.category] || p.category.replace(/_/g," ")}
                           </span>
                           {p.images?.length > 0 && (
                             <span className="inline-flex items-center gap-1 text-[11px] text-white/25">
@@ -300,7 +316,7 @@ export default function AdminProducts() {
                       {/* Status toggle */}
                       <td className="px-4 py-3.5">
                         <button
-                          disabled={togglingId === p.id}
+                          aria-label={(p.isActive?"Hide ":"Show ")+p.name} disabled={togglingId === p.id}
                           onClick={() => toggleActive(p)}
                           className={cn(
                             "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold transition",
@@ -317,18 +333,19 @@ export default function AdminProducts() {
                       {/* Actions */}
                       <td className="pr-5 pl-4 py-3.5 text-right">
                         <div className="flex items-center justify-end gap-1.5">
+                          <button aria-label={"Quick edit "+p.name} className={action+" whitespace-nowrap"} onClick={()=>setQuick(p)}>Quick edit</button>
                           <button aria-label={`Duplicate ${p.name}`} title="Duplicate product" disabled={duplicatingId !== null} onClick={() => handleDuplicate(p)} className="p-2 rounded-lg bg-white/[0.03] hover:bg-orange-500/10 text-white/40 hover:text-orange-400 transition disabled:opacity-40">{duplicatingId === p.id ? <RefreshCw size={14} className="animate-spin" /> : <Copy size={14} />}</button>
                           <button
                             onClick={() => navigate(`/admin/products/${p.slug}/edit`)}
                             className="p-2 rounded-lg bg-white/[0.03] hover:bg-blue-500/10 text-white/30 hover:text-blue-400 transition"
-                            title="Edit"
+                            aria-label={"Edit "+p.name} title="Edit"
                           >
                             <Pencil size={14} />
                           </button>
                           <button
                             onClick={() => setDeleteTarget({ id: p.id, name: p.name })}
                             className="p-2 rounded-lg bg-white/[0.03] hover:bg-red-500/10 text-white/30 hover:text-red-400 transition"
-                            title="Delete"
+                            aria-label={"Delete "+p.name} title="Delete"
                           >
                             <Trash2 size={14} />
                           </button>
@@ -375,7 +392,7 @@ export default function AdminProducts() {
             </div>
             <h3 className="text-lg font-bold text-white text-center mb-1">Delete Product?</h3>
             <p className="text-sm text-white/40 text-center mb-6">
-              <span className="text-white/70 font-medium">"{deleteTarget.name}"</span> will be permanently removed.
+              <span className="text-white/70 font-medium">"{deleteTarget.name}"</span> will be removed from the catalog, carts and wishlists. Past orders will keep their product details.
             </p>
             <div className="flex gap-3">
               <button

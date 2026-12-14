@@ -1,4 +1,5 @@
-import { Link } from "react-router-dom";
+import {productsApi} from "@/lib/api";
+import { useNavigate,Link } from "react-router-dom";
 import { motion } from "framer-motion";
 import { Heart, ShoppingCart, Trash2, Star } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -11,6 +12,7 @@ import { useWishlist } from "@/hooks/useWishlist";
 import { useToast } from "@/hooks/use-toast";
 
 export default function Wishlist() {
+  const navigate=useNavigate();
   const { addItem, isGuest: cartIsGuest } = useCart();
   const { items, isLoading: loading, remove } = useWishlist();
   const { toast } = useToast();
@@ -26,6 +28,11 @@ export default function Wishlist() {
 
   const handleMoveToCart = async (item: typeof items[number]) => {
     try {
+      const {data}=await productsApi.getBySlug(item.product.slug);
+      if((data as {variants?:unknown[]})?.variants?.length){
+        toast({title:"Choose an option before adding to cart"});
+        navigate("/products/"+item.product.slug);return;
+      }
       if (cartIsGuest) {
         await addItem(item.product.id, 1, undefined, {
           product: {

@@ -49,7 +49,7 @@ export default function Terms() {
 
               <h2 className="text-lg font-semibold text-foreground">4. Shipping</h2>
               <p>
-                We ship across India. Free shipping is available on orders above ₹2,999. Delivery times may vary based
+                We ship across India. Free shipping is available on orders of ₹2,999 or more. Delivery times may vary based
                 on your location. Standard delivery takes 3–7 business days.
               </p>
 

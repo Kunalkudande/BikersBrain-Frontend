@@ -8,8 +8,8 @@ export default function ShippingPolicy() {
   return (
     <div className="min-h-screen bg-background">
       <SEO
-        title="Shipping Policy — Free Delivery Over ₹2,999"
-        description="BikersBrain ships across India within 3-7 business days. Free shipping on orders over ₹2,999. Track your order in real-time. Learn about shipping charges & partners."
+        title="Shipping Policy — Free Delivery ₹2,999+"
+        description="BikersBrain ships across India within 3-7 business days. Free shipping on orders of ₹2,999 or more. Track your order in real-time. Learn about shipping charges & partners."
         canonical="/shipping-policy"
         jsonLd={breadcrumbJsonLd([
           { name: "Home", url: "/" },
@@ -34,7 +34,7 @@ export default function ShippingPolicy() {
                 <div className="bg-primary/10 rounded-xl p-4 text-center border border-primary/20">
                   <Truck className="mx-auto text-primary mb-2" size={24} />
                   <p className="text-sm font-semibold text-foreground">Free Shipping</p>
-                  <p className="text-xs text-muted-foreground">Orders above ₹2,999</p>
+                  <p className="text-xs text-muted-foreground">Orders of ₹2,999 or more</p>
                 </div>
                 <div className="bg-primary/10 rounded-xl p-4 text-center border border-primary/20">
                   <Package className="mx-auto text-primary mb-2" size={24} />
@@ -49,7 +49,7 @@ export default function ShippingPolicy() {
               </div>
 
               <h2 className="text-lg font-semibold text-foreground">1. Shipping Charges</h2>
-              <p>Orders above ₹2,999 qualify for free shipping. For orders below ₹2,999, a flat shipping fee of ₹99 is charged.</p>
+              <p>Orders of ₹2,999 or more qualify for free shipping. For orders below ₹2,999, a flat shipping fee of ₹99 is charged.</p>
 
               <h2 className="text-lg font-semibold text-foreground">2. Delivery Timeframes</h2>
               <ul className="list-disc pl-5 space-y-1">

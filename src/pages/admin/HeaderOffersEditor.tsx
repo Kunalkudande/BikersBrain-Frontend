@@ -50,7 +50,7 @@ export default function HeaderOffersEditor() {
           {offers.length === 0 && <p className="text-sm text-white/50">No custom messages. Available coupons will still appear in the orange strip.</p>}
           {offers.map((offer, index) => (
             <div key={index} className="grid gap-3 rounded-lg border border-white/10 p-3 lg:grid-cols-[1.6fr_1fr_auto]">
-              <label className="space-y-1 text-xs text-white/60">Offer line {index + 1}<Input value={offer.text} required maxLength={140} disabled={saving} onChange={event => update(index, { text: event.target.value })} placeholder="Free shipping on orders over ₹2,999" className="border-white/15 bg-white/5 text-white" /></label>
+              <label className="space-y-1 text-xs text-white/60">Offer line {index + 1}<Input value={offer.text} required maxLength={140} disabled={saving} onChange={event => update(index, { text: event.target.value })} placeholder="Free shipping on orders of ₹2,999 or more" className="border-white/15 bg-white/5 text-white" /></label>
               <label className="space-y-1 text-xs text-white/60">Store link (optional)<Input value={offer.href} maxLength={500} disabled={saving} onChange={event => update(index, { href: event.target.value })} placeholder="/products?sale=true" className="border-white/15 bg-white/5 text-white" /></label>
               <div className="flex items-center gap-1 self-end">
                 <label className="mr-2 flex items-center gap-2 text-xs"><input type="checkbox" checked={offer.active} disabled={saving} onChange={event => update(index, { active: event.target.checked })} /> Active</label>

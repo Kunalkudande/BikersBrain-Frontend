@@ -86,7 +86,7 @@ function SkeletonCard() {
    PAGE
    ════════════════════════════════════════ */
 export default function AdminDashboard() {
-  const { data, isLoading, refetch, isFetching } = useQuery({
+  const { data, isLoading, refetch, isFetching,error } = useQuery({
     queryKey: ["admin-dashboard"],
     queryFn: () => adminApi.getDashboard(),
     staleTime: 1000 * 60,
@@ -125,8 +125,10 @@ export default function AdminDashboard() {
     },
   ];
 
+  if(error&&!data)return <p role="alert" className="p-8 text-amber-400">{error.message} <button className="underline" onClick={()=>refetch()}>Retry dashboard</button></p>;
   return (
     <div className="p-6 lg:p-8 space-y-8">
+      {error&&<p role="alert">Showing previous results. Refresh failed.</p>}
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
@@ -191,7 +193,7 @@ export default function AdminDashboard() {
               {stats.recentOrders.slice(0, 6).map((order: any) => (
                 <div key={order.id} className="flex items-center gap-4 px-6 py-3.5 hover:bg-white/[0.02] transition group">
                   <div className="w-9 h-9 rounded-full bg-gradient-to-br from-orange-500 to-red-500 flex items-center justify-center text-white text-xs font-bold flex-shrink-0">
-                    {(order.user?.fullName || "?").charAt(0)}
+                    {(order.user?.fullName || order.guestName || "?").charAt(0)}
                   </div>
                   <div className="flex-1 min-w-0">
                     <p className="text-sm font-semibold text-white truncate group-hover:text-orange-400 transition">
@@ -206,7 +208,7 @@ export default function AdminDashboard() {
                     <p className="text-sm font-semibold text-white">
                       {fmt(Number(order.total))}
                     </p>
-                    <p className="text-xs text-white/30 truncate max-w-[120px]">{order.user?.fullName}</p>
+                    <p className="text-xs text-white/30 truncate max-w-[120px]">{order.user?.fullName || order.guestName || "Guest"}</p>
                   </div>
                   <StatusBadge status={order.orderStatus || order.status || "PENDING"} />
                 </div>

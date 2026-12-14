@@ -1,3 +1,4 @@
+import { useQuote } from "@/hooks/useQuote";
 import { Link } from "react-router-dom";
 import { motion } from "framer-motion";
 import { Trash2, Minus, Plus, ShoppingBag, ArrowRight } from "lucide-react";
@@ -9,8 +10,25 @@ import SEO from "@/components/SEO";
 import { useCart } from "@/hooks/useCart";
 
 export default function Cart() {
-  const { cart, itemCount, updateItem, removeItem, clearCart } = useCart();
+  const { cart, cartError, refreshCart, isLoading, itemCount, updateItem, removeItem, clearCart } = useCart();
 
+  const { quote, lineTotal, error, retry } = useQuote(cart?.items || []);
+  if (cartError || (isLoading && !cart))
+    return (
+      <>
+        <Header />
+        <main className="text-center py-20">
+          {cartError ? (
+            <p role="alert">
+              {cartError} <Button onClick={refreshCart}>Retry</Button>
+            </p>
+          ) : (
+            "Loading cart…"
+          )}
+        </main>
+        <Footer />
+      </>
+    );
   if (!cart || cart.items.length === 0) {
     return (
       <div className="min-h-screen bg-background">
@@ -29,12 +47,7 @@ export default function Cart() {
     );
   }
 
-  const subtotal = cart.items.reduce((sum, item) => {
-    const price = item.product.discountPrice || item.product.price;
-    return sum + price * item.quantity;
-  }, 0);
-  const shipping = subtotal > 2999 ? 0 : 149;
-  const total = subtotal + shipping;
+  const { subtotal, shippingCharge: shipping, total } = quote || { subtotal: 0, shippingCharge: 0, total: 0 };
 
   return (
     <div className="min-h-screen bg-background">
@@ -44,9 +57,16 @@ export default function Cart() {
         <div className="flex items-center justify-between mb-8">
           <h1 className="font-oswald text-2xl md:text-3xl font-bold uppercase">
             Shopping <span className="text-primary">Cart</span>
-            <span className="text-base text-muted-foreground ml-2 font-barlow normal-case">({itemCount} item{itemCount !== 1 ? "s" : ""})</span>
+            <span className="text-base text-muted-foreground ml-2 font-barlow normal-case">
+              ({itemCount} item{itemCount !== 1 ? "s" : ""})
+            </span>
           </h1>
-          <Button variant="ghost" size="sm" className="text-destructive hover:text-destructive" onClick={clearCart}>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="text-destructive hover:text-destructive"
+            onClick={() => clearCart()}
+          >
             Clear Cart
           </Button>
         </div>
@@ -64,7 +84,10 @@ export default function Cart() {
               >
                 <Link to={`/products/${item.product.slug}`} className="flex-shrink-0">
                   <img
-                    src={item.product.images?.[0]?.imageUrl || "https://placehold.co/120x120/1F2937/FF6B35?text=Product"}
+                    src={
+                      item.product.images?.[0]?.imageUrl ||
+                      "https://placehold.co/120x120/1F2937/FF6B35?text=Product"
+                    }
                     alt={item.product.name}
                     className="w-24 h-24 object-cover rounded-md"
                   />
@@ -76,12 +99,14 @@ export default function Cart() {
                   <p className="text-xs text-muted-foreground mb-1">{item.product.brand}</p>
                   {item.variant && (
                     <p className="text-xs text-muted-foreground">
-                      {item.variant.size} / {item.variant.color}
+                      {item.variant.size !== "FREE_SIZE" && item.variant.size + " / "}
+                      {item.variant.color}
                     </p>
                   )}
                   <div className="flex items-center justify-between mt-3">
                     <div className="flex items-center border border-border rounded-md">
                       <button
+                        aria-label="Decrease quantity"
                         onClick={() => updateItem(item.id, Math.max(1, item.quantity - 1))}
                         className="p-1.5 hover:bg-secondary transition-colors"
                       >
@@ -89,6 +114,8 @@ export default function Cart() {
                       </button>
                       <span className="w-8 text-center text-sm font-semibold">{item.quantity}</span>
                       <button
+                        aria-label="Increase quantity"
+                        disabled={item.quantity >= Math.min(10, item.product.stock, item.variant?.stock ?? 10)}
                         onClick={() => updateItem(item.id, item.quantity + 1)}
                         className="p-1.5 hover:bg-secondary transition-colors"
                       >
@@ -96,10 +123,11 @@ export default function Cart() {
                       </button>
                     </div>
                     <div className="flex items-center gap-3">
-                      <span className="font-oswald font-bold">
-                        ₹{((item.product.discountPrice || item.product.price) * item.quantity).toLocaleString()}
-                      </span>
-                      <button onClick={() => removeItem(item.id)} className="text-muted-foreground hover:text-destructive transition-colors">
+                      <span className="font-oswald font-bold">₹{lineTotal(item).toLocaleString()}</span>
+                      <button
+                        onClick={() => removeItem(item.id)}
+                        className="text-muted-foreground hover:text-destructive transition-colors"
+                      >
                         <Trash2 className="h-4 w-4" />
                       </button>
                     </div>
@@ -113,35 +141,56 @@ export default function Cart() {
           <div>
             <div className="bg-card rounded-lg border border-border p-6 sticky top-4">
               <h3 className="font-oswald text-lg font-bold uppercase mb-4">Order Summary</h3>
-              <div className="space-y-3 text-sm">
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">Subtotal</span>
-                  <span>₹{subtotal.toLocaleString()}</span>
+              {!quote ? (
+                <div role="status">
+                  {error ? (
+                    <>
+                      {error.message}{" "}
+                      <Button variant="outline" onClick={() => retry()}>
+                        Retry
+                      </Button>
+                    </>
+                  ) : (
+                    "Checking prices…"
+                  )}
                 </div>
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">Shipping</span>
-                  <span className={shipping === 0 ? "text-success" : ""}>
-                    {shipping === 0 ? "FREE" : `₹${shipping}`}
-                  </span>
-                </div>
-                {shipping > 0 && (
-                  <p className="text-xs text-muted-foreground">
-                    Free shipping on orders above ₹2,999
-                  </p>
-                )}
-                <Separator />
-                <div className="flex justify-between font-bold text-base">
-                  <span>Total</span>
-                  <span className="font-oswald text-primary">₹{total.toLocaleString()}</span>
-                </div>
-              </div>
-              <Link to="/checkout">
-                <Button className="w-full mt-6 font-barlow-condensed font-semibold tracking-wider uppercase gap-2" size="lg">
-                  Proceed to Checkout
-                  <ArrowRight className="h-4 w-4" />
-                </Button>
-              </Link>
-              <Link to="/products" className="block text-center text-sm text-muted-foreground hover:text-primary mt-3">
+              ) : (
+                <>
+                  <div className="space-y-3 text-sm">
+                    <div className="flex justify-between">
+                      <span className="text-muted-foreground">Subtotal</span>
+                      <span>₹{subtotal.toLocaleString()}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-muted-foreground">Shipping</span>
+                      <span className={shipping === 0 ? "text-success" : ""}>
+                        {shipping === 0 ? "FREE" : `₹${shipping}`}
+                      </span>
+                    </div>
+                    {shipping > 0 && (
+                      <p className="text-xs text-muted-foreground">Free shipping on orders of ₹2,999 or more</p>
+                    )}
+                    <Separator />
+                    <div className="flex justify-between font-bold text-base">
+                      <span>Total</span>
+                      <span className="font-oswald text-primary">₹{total.toLocaleString()}</span>
+                    </div>
+                  </div>
+                  <Link to="/checkout">
+                    <Button
+                      className="w-full mt-6 font-barlow-condensed font-semibold tracking-wider uppercase gap-2"
+                      size="lg"
+                    >
+                      Proceed to Checkout
+                      <ArrowRight className="h-4 w-4" />
+                    </Button>
+                  </Link>
+                </>
+              )}
+              <Link
+                to="/products"
+                className="block text-center text-sm text-muted-foreground hover:text-primary mt-3"
+              >
                 Continue Shopping
               </Link>
             </div>
@@ -152,5 +201,3 @@ export default function Cart() {
     </div>
   );
 }
-
-

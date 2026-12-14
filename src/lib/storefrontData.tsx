@@ -6,7 +6,7 @@ export interface StorefrontData {
   url: string;
   status: number;
   product?: any;
-  products?: { items: any[]; total: number; totalPages: number };
+  products?: { items: any[]; availableSizes?:string[]; total: number; totalPages: number };
   categories?: any[];
   banners?: import('./api').HomepageBanner[];
   posts?: any[];

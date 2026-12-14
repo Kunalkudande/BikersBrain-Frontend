@@ -23,3 +23,8 @@ describe('product file import', () => {
     expect(() => importRows([headers, ['Coil', 'Test', 'PARTS', 'Description', new Date(), 2]])).toThrow('dates');
   });
 });
+
+it("maps supplier headings and keeps leading zeros",()=>{
+ const [row]=importRows([["Product Name","Manufacturer","Category","Description","MRP","Qty","EAN","UOM"],["Lamp","Example","Lights","Replacement headlamp",900,4,"00345","Pair"]]);
+ expect(row.values).toMatchObject({name:"Lamp",brand:"Example",price:"900",stock:"4",barcode:"00345",unit:"Pair"});
+});
